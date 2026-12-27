@@ -15,6 +15,15 @@ export const allSchools = queryOptions({
   queryFn: () => answer(api.GET("/superadmin/schools")),
 });
 
+/** For the list to have a school that was added just now, also when it cannot be asked for again. */
+export function useSchoolAdded() {
+  const client = useQueryClient();
+  return (school: School) => {
+    client.setQueryData(allSchools.queryKey, all => all && [...all.filter(one => one.id !== school.id), school]);
+    return client.invalidateQueries({ queryKey: allSchools.queryKey });
+  };
+}
+
 export function useSchoolsChanged() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: allSchools.queryKey });

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { today } from "@/lib/dates";
-import { hostOf, type NewSchool, STATUS, subdomainFor, subdomainProblem, useSchoolsChanged } from "@/lib/platform";
+import { hostOf, type NewSchool, STATUS, subdomainFor, subdomainProblem, useSchoolAdded, useSchoolsChanged } from "@/lib/platform";
 
 import { Choice, TextField } from "../field";
 import { FormCard } from "../form-card";
@@ -17,6 +17,7 @@ const STARTS: Start[] = ["trial", "active", "demo"];
 /** A new school opens with its nine grades and its first year's three terms, for the head to correct. */
 export function AddSchool({ onAdded, onCancel }: { onAdded: (id: string) => void; onCancel: () => void }) {
   const changed = useSchoolsChanged();
+  const added = useSchoolAdded();
   const [name, setName] = useState("");
   /** Follows the name until somebody types their own. */
   const [ownAddress, setAddress] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function AddSchool({ onAdded, onCancel }: { onAdded: (id: string) => void
     })),
     onSuccess: async ({ school }) => {
       // Its page finds it in the list of schools.
-      await changed();
+      await added(school);
       onAdded(school.id);
     },
     onError: changed,

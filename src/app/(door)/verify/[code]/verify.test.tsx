@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { fakeApi, show } from "@/test/fake-api";
+import { comeBackLater, fakeApi, show } from "@/test/fake-api";
 import { params } from "@/test/setup";
 
 import CheckDocument from "./page";
@@ -20,6 +20,9 @@ const facts = () => Object.fromEntries(screen.getAllByRole("term").map(name => [
 
 beforeEach(() => {
   params.code = "abc";
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it("shows what a genuine report card says, to compare with the paper", async () => {
@@ -87,4 +90,21 @@ it("says so when no school issued it, and does not when it could not ask", async
   show(<CheckDocument />);
   expect((await screen.findByRole("alert")).textContent).toContain("Too many requests");
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+});
+
+it("looks again whether it still counts, when somebody comes back to the page", async () => {
+  const receipt = { ...document, documentType: "payment_receipt", className: null, term: null, summary: { amountCents: 1500000, method: "cheque", reference: "000123" } };
+  let said: { status: number; body: unknown } = { status: 200, body: receipt };
+  fakeApi({ [CHECK]: () => said });
+  show(<CheckDocument />);
+  await screen.findByText("Yes. St Mary’s issued this receipt.");
+
+  said = { status: 429, body: { message: "Too many requests" } };
+  comeBackLater();
+  expect(await screen.findByText(/could not be refreshed, and may be out of date/)).toBeTruthy();
+
+  said = { status: 200, body: { ...receipt, status: "withdrawn", statusReason: "The cheque bounced" } };
+  comeBackLater();
+  expect(await screen.findByText("St Mary’s issued this receipt, but it no longer counts.")).toBeTruthy();
+  expect(screen.queryByText(/^Yes\./)).toBeNull();
 });

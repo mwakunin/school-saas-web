@@ -1,11 +1,11 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import { type NextStatus, type School, statusOf, useSchoolsChanged } from "@/lib/platform";
+import { allSchools, type NextStatus, type School, statusOf, useSchoolsChanged } from "@/lib/platform";
 
 import { FormCard } from "../form-card";
 import { SaveProblem } from "../page-states";
@@ -17,12 +17,20 @@ const NEXT: Record<string, NextStatus[]> = { trial: ["active", "suspended"], act
 
 /** Whether a school may use the system, and the ways to change that. The demo school stays one. */
 export function SchoolStatus({ school }: { school: School }) {
+  const client = useQueryClient();
   const changed = useSchoolsChanged();
   const [stopping, setStopping] = useState(false);
   const change = useMutation({
     mutationFn: (status: NextStatus) => answer(api.PATCH("/superadmin/schools/{id}/status", { params: { path: { id: school.id } }, body: { status } })),
     onSuccess: () => setStopping(false),
-    onSettled: changed,
+    onSettled: async (_, error, status) => {
+      await changed();
+      // There was no answer, but the list says it was done. Pressing again could undo what somebody decides after this.
+      if (error && client.getQueryData(allSchools.queryKey)?.find(one => one.id === school.id)?.status === status) {
+        setStopping(false);
+        change.reset();
+      }
+    },
   });
   const { name, look } = statusOf(school);
   const next = NEXT[school.status] ?? [];

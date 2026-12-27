@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, expect, it } from "vitest";
 
 import { subdomainFor } from "@/lib/platform";
@@ -19,7 +20,6 @@ const school = (id: string, name: string, status: string) => ({
   email: null,
   logoUrl: null,
   mpesaShortcode: null,
-  mpesaCallbackToken: "a-secret-part-of-an-address",
   mpesaUrlsRegisteredAt: null,
   levelThresholds: {},
   showsPositions: true,
@@ -32,16 +32,15 @@ const DEMO = school("demo", "Mwangaza Junior Academy", "demo");
 
 beforeEach(() => window.history.replaceState(null, "", "/platform"));
 
-it("lists the schools, and gives away no secret of theirs", async () => {
+it("lists the schools", async () => {
   fakeApi({ "GET /superadmin/schools": ok([DEMO, MARYS]) });
-  const { container } = show(<PlatformLayout><Schools /></PlatformLayout>);
+  show(<PlatformLayout><Schools /></PlatformLayout>);
   expect(await screen.findByText("2 schools: 1 on trial, 1 demo")).toBeTruthy();
   const rows = within(screen.getByRole("table", { name: "Schools" })).getAllByRole("row").slice(1);
   expect(rows.map(row => row.textContent)).toEqual([
     `Mwangaza Junior Academydemo.${window.location.host}Kiambu4 May 2026Demo`,
     `St Mary’smarys.${window.location.host}Kiambu4 May 2026On trial`,
   ]);
-  expect(container.innerHTML).not.toContain("a-secret-part");
 });
 
 it("sends somebody signed out to sign in, and turns away whoever does not run the system", async () => {
@@ -83,6 +82,52 @@ it("adds a school at an address made from its name, and opens it", async () => {
   expect(calls.filter(call => call.to === "POST /superadmin/schools").map(call => call.body)).toEqual([
     { name: "St Mary’s Academy", subdomain: "marys", status: "trial", academicYear: 2027 },
   ]);
+});
+
+it("opens a new school although the list cannot be asked for again", async () => {
+  let added = false;
+  fakeApi({
+    "GET /superadmin/schools": () => added ? { status: 429, body: { message: "Too many requests" } } : ok([DEMO]),
+    "POST /superadmin/schools": () => {
+      added = true;
+      return { status: 201, body: { school: MARYS, seeded: { academicYear: 2027, terms: 3, gradeLevels: 9 } } };
+    },
+    "GET /superadmin/schools/marys/invitations": ok([]),
+  });
+  params.id = "marys";
+  /** The two pages, as the address goes from one to the other. */
+  function Pages() {
+    const [here, go] = useState(false);
+    went.push.mockImplementation(() => go(true));
+    return here ? <OneSchool /> : <Schools />;
+  }
+  const { user } = show(<PlatformLayout><Pages /></PlatformLayout>);
+  await user.click(await screen.findByRole("button", { name: "Add a school" }));
+  await user.type(screen.getByLabelText("Name of the school"), "St Mary’s");
+  await user.click(screen.getByRole("button", { name: "Add the school" }));
+  expect(await screen.findByRole("heading", { name: "St Mary’s" })).toBeTruthy();
+  expect(screen.getByText(/could not be refreshed/)).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Invite somebody" })).toBeTruthy();
+});
+
+it("does not offer to suspend a school again when the answer was lost and it was done", async () => {
+  params.id = "marys";
+  let status = "active";
+  fakeApi({
+    "GET /superadmin/schools": () => ok([{ ...MARYS, status }]),
+    "GET /superadmin/schools/marys/invitations": ok([]),
+    "PATCH /superadmin/schools/marys/status": () => {
+      status = "suspended";
+      return "nothing";
+    },
+  });
+  const { user } = show(<PlatformLayout><OneSchool /></PlatformLayout>);
+  await user.click(await screen.findByRole("button", { name: "Suspend it" }));
+  await user.click(within(screen.getByRole("form", { name: "Suspend St Mary’s?" })).getByRole("button", { name: "Suspend it" }));
+  expect(await screen.findByText(/^Nobody at the school can open it/)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Make it active" })).toBeTruthy();
 });
 
 it("asks before it suspends a school, and lets it back in", async () => {

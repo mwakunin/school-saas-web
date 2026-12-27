@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { DoorPage } from "@/components/door-page";
 import { Facts } from "@/components/facts";
-import { Waiting } from "@/components/page-states";
+import { Stale, Waiting } from "@/components/page-states";
 import { Card, SubjectTable } from "@/components/report-card/card";
 import { Alert } from "@/components/ui/alert";
 import { METHOD, termName } from "@/lib/account";
@@ -28,16 +28,20 @@ const KIND: Record<Checked["documentType"], string> = {
 /** What the square code on a printed document opens. Whoever holds the paper may look, without an account. */
 export default function CheckDocument() {
   const { code } = useParams<{ code: string }>();
+  // What it says never changes, but whether it still counts can, so it is asked again when somebody comes back to the page.
   const check = useQuery({
     queryKey: ["check", code],
     queryFn: () => answer(api.GET("/verify/{code}", { params: { path: { code } } })),
-    // It is looked at once, and what it says does not change under somebody reading it.
-    staleTime: Infinity,
   });
   const unknown = check.error instanceof Refusal && [404, 422].includes(check.error.status);
   return (
     <DoorPage title="Is this document genuine?" wide>
-      {check.data && <Genuine document={check.data} />}
+      {check.data && !unknown && (
+        <>
+          <Stale query={check} />
+          <Genuine document={check.data} />
+        </>
+      )}
       {unknown && (
         <Alert variant="problem" role="alert">
           <p className="font-semibold">No school here has issued a document with this code.</p>

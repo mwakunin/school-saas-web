@@ -37,8 +37,9 @@ export default function OneSchool() {
     return (
       <>
         <PageTitle>School</PageTitle>
+        <Stale query={schools} />
         <p>
-          {"There is no such school. "}
+          {"This school is not in the list. "}
           <TextLink href="/platform">See all the schools</TextLink>
         </p>
       </>
