@@ -117,3 +117,79 @@ it("looks again when the choices change after looking", async () => {
   await user.type(screen.getByLabelText("To be paid by"), "2099-01-01");
   expect(screen.queryByRole("button", { name: "Raise 2 bills" })).toBeNull();
 });
+
+const asked = () => screen.getByLabelText<HTMLSelectElement>("Copy them from");
+
+it("can go on copying from where it stopped half way", async () => {
+  const saved: unknown[] = [];
+  let connected = false;
+  const calls = fakeApi({
+    ...shape,
+    "GET /fee-structures": ({ query }) => ({
+      status: 200,
+      body: query.termId === "t2" ? [sheet("t2", "g1", TUITION), sheet("t2", "g2", TUITION)] : [...saved],
+    }),
+    "POST /fee-structures": ({ body }) => {
+      const { gradeLevelId } = body as { gradeLevelId: string };
+      if (gradeLevelId === "g2" && !connected)
+        return "nothing";
+      saved.push(sheet("t3", gradeLevelId, TUITION));
+      return { status: 201, body: {} };
+    },
+  });
+  const { user } = show(<Fees />);
+  await user.click(await screen.findByRole("button", { name: "Copy the fees" }));
+
+  expect(await screen.findByRole("heading", { name: "Some fees for Term 3, 2026 are not set yet" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toMatch(/may or may not be done/);
+  connected = true;
+  await user.click(screen.getByRole("button", { name: "Copy the fees" }));
+
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Copy the fees" })).toBeNull());
+  expect(calls.filter(call => call.to === "POST /fee-structures").map(call => (call.body as { gradeLevelId: string }).gradeLevelId)).toEqual(["g1", "g2", "g2"]);
+});
+
+it("offers the term before to copy from, also after looking at another term", async () => {
+  fakeApi({ ...shape, "GET /fee-structures": { status: 200, body: [] } });
+  const { user } = show(<Fees />);
+  await screen.findByRole("button", { name: "Copy the fees" });
+  expect(asked().value).toBe("t2");
+  await user.selectOptions(screen.getByLabelText("Term"), "t2");
+  await screen.findByRole("heading", { name: "Term 2, 2026 has no fees yet" });
+  expect(asked().value).toBe("t1");
+  await user.selectOptions(screen.getByLabelText("Term"), "t3");
+  await screen.findByRole("heading", { name: "Term 3, 2026 has no fees yet" });
+  expect(asked().value).toBe("t2");
+});
+
+it("does not ask for the fees of a grade nobody is in", async () => {
+  fakeApi({
+    ...shape,
+    "GET /grade-levels": { status: 200, body: [1, 2, 9].map(sequence => ({ id: `g${sequence}`, schoolId: "s", name: `Grade ${sequence}`, sequence, phase: "primary" })) },
+    "GET /fee-structures": { status: 200, body: [sheet("t3", "g1", TUITION), sheet("t3", "g2", TUITION)] },
+  });
+  show(<Fees />);
+  expect(await screen.findByRole("rowheader", { name: "Grade 9" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Copy the fees" })).toBeNull();
+});
+
+it("keeps the other fees shut while one is being saved, so that it does not close them", async () => {
+  let answer!: () => void;
+  fakeApi({
+    ...shape,
+    "GET /fee-structures": { status: 200, body: [sheet("t3", "g1", TUITION, BUS)] },
+    "PATCH /fee-items/t3-g1-0": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: {} });
+    }),
+  });
+  window.history.replaceState(null, "", "/fees/grade?term=t3&grade=g1&stay=day");
+  const { user } = show(<GradeFees />);
+  await user.click(await screen.findByRole("button", { name: /^Change ?Tuition$/ }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  const others = [screen.getByRole("button", { name: /^Change ?Transport$/ }), screen.getByRole("button", { name: "Add a fee" })];
+  expect(others.map(button => button.matches(":disabled"))).toEqual([true, true]);
+  answer();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  expect(others.map(button => button.matches(":disabled"))).toEqual([false, false]);
+});
