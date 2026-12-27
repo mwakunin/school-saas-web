@@ -79,6 +79,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
             : `${counted(rows.length, "report card is", "report cards are")} made for ${counted(roll.data.length, "pupil", "pupils")}. The parents have ${released.length === 0 ? "none of them yet" : released.length === rows.length ? "them all" : released.length}.`}
         </p>
         {rows.length > 0 && <PlainLink href={classFile(term.id, of.id)} target="_blank">{rows.length === 1 ? "Print it" : `Print all ${rows.length}`}</PlainLink>}
+        {waiting.length > 0 && <p className="text-muted-foreground">Until the parents have it, a card prints with NOT RELEASED across it.</p>}
       </div>
 
       {without.length > 0 && (head
