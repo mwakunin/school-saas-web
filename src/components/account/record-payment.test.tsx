@@ -187,3 +187,58 @@ it("can be corrected after a refusal", async () => {
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(calls.map(call => (call.body as { amountCents: number }).amountCents)).toEqual([12_000_000, 1_200_000]);
 });
+
+type Said = { status: number; body?: unknown };
+
+/** Long enough for an answer to have been dealt with. */
+const settled = () => new Promise(resolve => setTimeout(resolve, 50));
+
+async function leaveAndComeBack(user: ReturnType<typeof show>["user"]) {
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+}
+
+it("stays in doubt when the first press is refused after the second got no answer", async () => {
+  const first = Promise.withResolvers<Said>();
+  let presses = 0;
+  const calls = fakeApi({ "POST /payments": () => (presses += 1) === 1 ? first.promise : presses === 2 ? "nothing" : recorded });
+  const { user } = show(<Leavable><Page /></Leavable>);
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.click(screen.getByRole("button", { name: /^Record/ }));
+  await leaveAndComeBack(user);
+  await user.click(screen.getByRole("button", { name: "Send it again" }));
+  await screen.findByRole("button", { name: "Send it again" });
+  first.resolve({ status: 429, body: { message: "Too many requests" } });
+  await settled();
+  await leaveAndComeBack(user);
+
+  // The second may have been recorded, so a new payment here could be the same one twice.
+  await user.click(screen.getByRole("button", { name: "Send it again" }));
+  await screen.findByRole("button", { name: "Record a payment" });
+  expect(new Set(calls.map(call => call.key)).size).toBe(1);
+});
+
+it("does not forget the next payment when an old answer comes in", async () => {
+  const first = Promise.withResolvers<Said>();
+  const again = Promise.withResolvers<Said>();
+  let presses = 0;
+  fakeApi({ "POST /payments": () => (presses += 1) === 1 ? first.promise : presses === 2 ? again.promise : "nothing" });
+  const { user } = show(<Leavable><Page /></Leavable>);
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.click(screen.getByRole("button", { name: /^Record/ }));
+  await leaveAndComeBack(user);
+  await user.click(screen.getByRole("button", { name: "Send it again" }));
+  first.resolve(recorded);
+  await settled();
+  await leaveAndComeBack(user);
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "500");
+  await user.click(screen.getByRole("button", { name: /^Record/ }));
+  await screen.findByText(/KES\s500 may or may not be recorded/);
+  again.resolve(recorded);
+  await settled();
+  await leaveAndComeBack(user);
+  expect(screen.getByText(/KES\s500 may or may not be recorded/)).toBeTruthy();
+});

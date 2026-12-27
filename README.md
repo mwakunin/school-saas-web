@@ -35,7 +35,9 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm screens              # opens every screen in Chromium at two sizes
 ```
 
-`pnpm screens` needs both servers and the demo school. It saves pictures in
+`pnpm screens` needs both servers, the demo school, and Chromium or Chrome. It
+looks for it at `/usr/bin/chromium`; `CHROMIUM=` and a path in front names
+another. It saves pictures in
 `screenshots/` and fails on anything axe finds, on a page wider than the phone,
 and on text nobody could see. It sends nothing.
 

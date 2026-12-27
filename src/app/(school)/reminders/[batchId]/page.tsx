@@ -23,7 +23,8 @@ export default function Batch() {
     queryFn: ({ pageParam }) => answer(api.GET("/sms", { params: { query: { batchId, limit: AT_ONCE, offset: pageParam } } })),
     initialPageParam: 0,
     getNextPageParam: ({ total }, pages) => pages.length * AT_ONCE < total ? pages.length * AT_ONCE : undefined,
-    refetchInterval: ({ state }) => state.data && onTheirWay(state.data.pages.at(-1)!.byStatus) > 0 ? 3_000 : false,
+    // Any of the pages: one asked for later can say all have gone while the rows above still say they are waiting.
+    refetchInterval: ({ state }) => state.data?.pages.some(page => onTheirWay(page.byStatus) > 0) ? 3_000 : false,
   });
 
   if (!batch.data) {
