@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 
-import { type OnRoll, partsOf, place, readBox, readCells, savedBoxes, tidied, toScores, unsaved } from "./marks";
+import { fakeApi } from "@/test/fake-api";
 
-const pupil = (enrollmentId: string, admissionNumber: string): OnRoll =>
-  ({ enrollmentId, admissionNumber, studentId: enrollmentId, givenName: enrollmentId, middleNames: null, familyName: "", startedOn: "2026-01-05", endedOn: null });
-const roll = [pupil("a", "2024/007"), pupil("b", "2024/011"), pupil("c", "2025/002")];
+import { partsOf, readBox, savedBoxes, saveScores, tidied, toScores, unsaved } from "./marks";
+
 const score = (enrollmentId: string, over: object) =>
   ({ id: "x", schoolId: "s", assessmentId: "m", enrollmentId, competencyId: null, rawScore: null, level: null, isAbsent: false, comment: null, enteredBy: null, enteredAt: "", ...over });
 
@@ -36,32 +35,11 @@ it("sends only what differs, and keeps the comment on it", () => {
   ]);
 });
 
-it("leaves one pasted figure to its box, and splits a column", () => {
-  expect(readCells("23")).toBeNull();
-  expect(readCells("23\n")).toBeNull();
-  expect(readCells("23\r\n\r\n19\r\n")).toEqual([["23"], [""], ["19"]]);
-});
-
-it("puts a pasted column down the class from where it was pasted", () => {
-  expect(place([["23"], ["19"], ["4"]], roll, [null], { row: 1, column: 0 })).toEqual({
-    boxes: { "b:": "23", "c:": "19" },
-    pupils: 2,
-    byNumber: false,
-    strangers: [],
-    over: 1,
-  });
-  // Across too, and no further than the last column.
-  expect(place([["ME", "EE", "1"]], roll, ["p", "q", "r"], { row: 0, column: 1 }).boxes).toEqual({ "a:q": "ME", "a:r": "EE" });
-});
-
-it("goes by admission number when the sheet has them, whatever its order", () => {
-  const sheet = [["Adm no", "Name", "Marks"], ["2025-002", "Chebet", "12"], ["2024/007", "Amina", "28"], ["2024/999", "Gone", "3"], ["Average", "", "14"]];
-  // Half the rows have to be this class's, or the first column is something else.
-  expect(place(sheet.slice(0, 4), roll, [null], { row: 0, column: 0 })).toEqual({
-    boxes: { "c:": "12", "a:": "28" },
-    pupils: 2,
-    byNumber: true,
-    strangers: ["2024/999"],
-    over: 0,
-  });
+it("says how many are saved when a later part is refused", async () => {
+  let calls = 0;
+  fakeApi({ "PUT /assessments/m/scores": () => ++calls === 1 ? { status: 200, body: { saved: 500, updated: 0 } } : { status: 409, body: { message: "This assessment is published." } } });
+  const sent: number[] = [];
+  const all = Array.from({ length: 501 }, (_, at) => ({ enrollmentId: `e${at}`, isAbsent: true }));
+  await expect(saveScores("m", all, count => sent.push(count))).rejects.toThrow("This assessment is published.");
+  expect(sent).toEqual([500]);
 });

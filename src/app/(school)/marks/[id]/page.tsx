@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import { type Strand, subjectOf } from "@/lib/curriculum";
+import { type Strand, subjectOf, taughtIn } from "@/lib/curriculum";
 import { onDay } from "@/lib/dates";
 import { assessmentOf, type Kind, KINDS, type Marked, partsOf, rollOf, useMarksChanged } from "@/lib/marks";
 import { useMe } from "@/lib/me";
@@ -45,11 +45,11 @@ export default function OneAssessment() {
 function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
   const me = useMe().data;
   const term = shape.terms.find(one => one.id === marked.termId)!;
-  const classes = classesIn(shape, term.academicYearId);
+  const subject = useQuery(subjectOf(marked.learningAreaId));
+  const classes = classesIn(shape, term.academicYearId).filter(one => !subject.data || taughtIn([subject.data], one).length > 0 || one.id === marked.streamId);
   const [asked, setClass] = useKept("class");
   // One set for a whole grade does not say which, so it is marked a class at a time.
   const of = classes.find(one => one.id === (marked.streamId ?? asked)) ?? ownClass(classes, me?.userId);
-  const subject = useQuery(subjectOf(marked.learningAreaId));
   const roll = useQuery(rollOf(of?.id ?? "", term.id));
   const [open, setOpen] = useState<"change" | "again" | null>(null);
   const changed = useMarksChanged();
@@ -124,7 +124,7 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
 /** More columns than fit across a desk are shown a strand at a time. */
 const ACROSS = 8;
 
-function Levels({ strands, subjectId, ...sheet }: { strands: Strand[]; subjectId: string } & Omit<Parameters<typeof MarkSheet>[0], "parts">) {
+function Levels({ strands, subjectId, ...sheet }: { strands: Strand[]; subjectId: string } & Omit<Parameters<typeof MarkSheet>[0], "parts" | "strandId" | "reveal">) {
   const parts = partsOf(strands);
   const [strandId, setStrand] = useState(parts.length > ACROSS ? strands[0]?.id ?? "" : "");
   if (parts.length === 0) {
@@ -143,7 +143,7 @@ function Levels({ strands, subjectId, ...sheet }: { strands: Strand[]; subjectId
           {strands.map(strand => <option key={strand.id} value={strand.id}>{`${strand.code ?? ""} ${strand.title}`.trim()}</option>)}
         </Choice>
       )}
-      <MarkSheet {...sheet} parts={strandId ? parts.filter(part => part.strandId === strandId) : parts} />
+      <MarkSheet {...sheet} parts={parts} strandId={strandId} reveal={setStrand} />
     </>
   );
 }
