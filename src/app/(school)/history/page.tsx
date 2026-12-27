@@ -46,9 +46,9 @@ export default function History() {
         <option value="">Everything</option>
         {Object.entries(DEEDS).map(([deed, name]) => <option key={deed} value={deed}>{name}</option>)}
       </Choice>
-      {!log.data
+      {!log.data || (log.isPlaceholderData && log.data.total === 0)
         ? <Waiting query={log} />
-        : log.data.entries.length === 0
+        : log.data.total === 0
           ? <p>Nothing of this kind has happened yet.</p>
           : (
               <>
