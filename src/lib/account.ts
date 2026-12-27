@@ -14,6 +14,9 @@ export const accountOf = (studentId: string) => queryOptions({
   queryFn: () => answer(api.GET("/students/{id}/account", { params: { path: { id: studentId } } })),
 });
 
+/** The writes that put a payment right: placing it, taking it off a term, reversing it. */
+export const CORRECTING = ["correcting a payment"] as const;
+
 export const termName = ({ year, termNumber }: { year: number; termNumber: number }) => `Term ${termNumber}, ${year}`;
 
 export const METHOD = { mpesa: "M-Pesa", bank: "Bank", cash: "Cash", cheque: "Cheque" } as const;

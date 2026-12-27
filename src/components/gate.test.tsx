@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
@@ -98,4 +98,16 @@ it("says so when there is no school at the address", async () => {
   fakeApi({ "GET /me": { status: 404, body: { message: "No school found for this address" } } });
   show(<Gate>the books</Gate>);
   expect(await screen.findByRole("heading", { name: "No school here" })).toBeTruthy();
+});
+
+it("offers to sign out again when they chose to stay on the page", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fakeApi({ "GET /me": me("guardian"), "POST /auth/sign-out": { status: 200, body: {} } });
+  const { user } = show(<Gate><SignOut /></Gate>);
+  await user.click(await screen.findByRole("button", { name: "Sign out" }));
+  await screen.findByRole("button", { name: "Signing out…" });
+  // A browser that asks "Leave this page?" and is told no goes nowhere, as here.
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign out" }).disabled).toBe(false);
+  vi.useRealTimers();
 });

@@ -68,7 +68,7 @@ const SCREENS: Screen[] = [
       await page.getByText("Type the amount").waitFor();
     },
   },
-  { name: "mpesa", path: "/mpesa", ready: /waiting for a pupil|has a pupil/ },
+  { name: "mpesa", path: "/mpesa", ready: /waiting for a pupil|payment is waiting/ },
   {
     name: "mpesa-someone-else",
     path: "/mpesa",
