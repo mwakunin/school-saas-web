@@ -7,6 +7,8 @@ import { type Marked, type OnRoll, useMarksChanged } from "@/lib/marks";
 import { fullName } from "@/lib/register";
 
 import { FormCard } from "../form-card";
+import { SaveProblem } from "../page-states";
+import { Button } from "../ui/button";
 
 /** Closes an assessment, so that it counts. `without` is who in this class has nothing at all. */
 export function Finish({ marked, without, className, onDone }: { marked: Marked; without: OnRoll[]; className: string; onDone: () => void }) {
@@ -29,7 +31,41 @@ export function Finish({ marked, without, className, onDone }: { marked: Marked;
   );
 }
 
-/** Takes that back, to put a mark right. */
+/** Takes one that was set up by mistake off the lists. */
+export function Remove({ marked, onDone }: { marked: Marked; onDone: () => void }) {
+  const changed = useMarksChanged();
+  const remove = useMutation({
+    mutationFn: () => answer(api.POST("/assessments/{id}/void", { params: { path: { id: marked.id } } })),
+    onSuccess: onDone,
+    onSettled: changed,
+  });
+  const marks = marked.scores.filter(score => score.rawScore !== null || score.level !== null || score.isAbsent).length;
+  return (
+    <FormCard title="Remove it" action="Remove it" doing="Removing…" undo pending={remove.isPending} error={remove.error} onSubmit={() => remove.mutate()} onCancel={onDone}>
+      <p>
+        {`This is for one that was set up by mistake. It goes off the list${marked.streamId === null ? " of every class that has it" : ""}, and nothing more can be marked in it. `}
+        {`It can be put back${marks > 0 ? `, with the ${counted(marks, "mark", "marks")} on it` : ""}.`}
+      </p>
+    </FormCard>
+  );
+}
+
+/** Takes that back. */
+export function PutBack({ marked }: { marked: Marked }) {
+  const changed = useMarksChanged();
+  const back = useMutation({
+    mutationFn: () => answer(api.POST("/assessments/{id}/restore", { params: { path: { id: marked.id } } })),
+    onSettled: changed,
+  });
+  return (
+    <div className="space-y-3">
+      <SaveProblem error={back.error} />
+      <Button variant="plain" busy={back.isPending && "Putting it back…"} onClick={() => back.mutate()}>Put it back</Button>
+    </div>
+  );
+}
+
+/** Opens a finished one, to put a mark right. */
 export function OpenAgain({ marked, subject, onDone }: { marked: Marked; subject: string; onDone: () => void }) {
   const changed = useMarksChanged();
   const open = useMutation({

@@ -41,6 +41,13 @@ export function satIn(of: { gradeLevelId: string }, all: Assessment[], subjects:
   return all.filter(one => one.streamId || taught.has(one.learningAreaId));
 }
 
+/** Those that were set up by mistake and taken off the lists. */
+export const removedIn = (termId: string, streamId: string) => queryOptions({
+  queryKey: [...MARKS, "removed", termId],
+  queryFn: () => answer(api.GET("/assessments", { params: { query: { termId, voided: "true" } } })),
+  select: (all: Assessment[]) => all.filter(one => one.streamId === streamId || one.streamId === null),
+});
+
 export const assessmentOf = (id: string) => queryOptions({
   queryKey: [...MARKS, "one", id],
   queryFn: () => answer(api.GET("/assessments/{id}", { params: { path: { id } } })),
@@ -137,19 +144,29 @@ export function unsaved(typed: Record<string, string>, saved: Record<string, str
   return Object.entries(typed).filter(([box, text]) => tidied(text, max) !== (saved[box] ?? ""));
 }
 
-/** Boxes as the API takes them. A comment already on one stays, since saving replaces the whole of it. */
+/**
+ * Boxes as the API takes them. A comment already on one stays, since saving
+ * replaces the whole of it. Each goes with what is on this page, so that the
+ * API can say when somebody else has changed it since.
+ */
 export function toScores(boxes: [string, string][], { scores, maxScore }: Pick<Marked, "scores" | "maxScore">): Score[] {
-  const comments = new Map(scores.map(score => [boxOf(score.enrollmentId, score.competencyId), score.comment]));
+  const saved = new Map(scores.map(score => [boxOf(score.enrollmentId, score.competencyId), score]));
   return boxes.map(([box, text]) => {
     const { enrollmentId, partId } = inBox(box);
     const read = readBox(text, maxScore);
+    const was = saved.get(box);
     return {
       enrollmentId,
       competencyId: partId ?? undefined,
       isAbsent: read.is === "absent",
       rawScore: read.is === "mark" ? read.mark : undefined,
       level: read.is === "level" ? read.level : undefined,
-      comment: comments.get(box) ?? undefined,
+      comment: was?.comment ?? undefined,
+      was: {
+        rawScore: was?.rawScore ? Number(was.rawScore) : null,
+        level: was?.level ?? null,
+        isAbsent: was?.isAbsent ?? false,
+      },
     };
   });
 }

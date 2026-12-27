@@ -64,3 +64,50 @@ export function useDraft(name: string): [Boxes, (how: (old: Boxes) => Boxes) => 
     setDraft(latest.current);
   }, draft.kept];
 }
+
+/**
+ * A draft that also remembers what each box said when somebody began to type
+ * in it. When what is saved has changed since, one of the two is about to be
+ * lost, and only a person can say which.
+ *
+ * `saved` is what the boxes say when nothing is typed, and `read` how something
+ * typed reads once it is saved.
+ */
+export function useWatchedDraft(name: string, saved: Boxes, read: (box: string, text: string) => string) {
+  const [draft, change, kept] = useDraft(name);
+  const [began, setBegan] = useDraft(`${name}:began`);
+  const now = (box: string) => saved[box] ?? "";
+
+  const typed: Boxes = {};
+  const crossed = new Set<string>();
+  for (const [box, text] of Object.entries(draft)) {
+    const was = began[box] ?? now(box);
+    // Typed and put back as it was, which says nothing about what it is now.
+    if (was !== now(box) && read(box, text) === was)
+      continue;
+    typed[box] = text;
+    if (was !== now(box) && read(box, text) !== now(box))
+      crossed.add(box);
+  }
+
+  const changeAll = (how: (old: Boxes) => Boxes) => {
+    let left: Boxes = {};
+    change(old => left = how(Object.fromEntries(Object.entries(old).filter(([box]) => box in typed || !(box in draft)))));
+    setBegan(old => Object.fromEntries(Object.keys(left).map(box => [box, (box in typed ? old[box] : undefined) ?? now(box)])));
+  };
+
+  return {
+    typed,
+    kept,
+    change: changeAll,
+    /** Boxes that say something else now than when somebody began to type in them. */
+    crossed,
+    /** What is saved stays in it, and what was typed goes. */
+    takeTheirs: (box: string) => changeAll(old => Object.fromEntries(Object.entries(old).filter(([one]) => one !== box))),
+    /** What was typed stays, by somebody who has seen what is saved. */
+    keepMine: (box: string) => setBegan(old => ({ ...old, [box]: now(box) })),
+    /** After a save: what arrived is no longer something else that was found there. */
+    arrived: (sent: Boxes, saved: Boxes) => setBegan(old => Object.fromEntries(Object.entries(old).map(([box, was]) =>
+      [box, sent[box] !== undefined && read(box, sent[box]) === (saved[box] ?? "") ? saved[box] ?? "" : was]))),
+  };
+}

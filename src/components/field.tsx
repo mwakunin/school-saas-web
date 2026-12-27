@@ -9,27 +9,32 @@ interface About {
   label: string;
   hint?: ReactNode;
   problem?: string | null | false;
+  /** One of its own, where something else on the page has to find it. */
+  id?: string;
+  /** The id of something else beside it that says what is wrong with it. */
+  problemId?: string | false;
 }
 
 /** A label, its field, and beside it whatever the person needs to know about it. */
-export function Field({ label, hint, problem, children }: About & {
+export function Field({ label, hint, problem, id: own, problemId, children }: About & {
   children: (props: { "id": string; "aria-describedby"?: string; "aria-invalid"?: true }) => ReactNode;
 }) {
-  const id = useId();
-  const described = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(" ");
+  const made = useId();
+  const id = own ?? made;
+  const described = [hint && `${id}-hint`, problem && `${id}-problem`, problemId].filter(Boolean).join(" ");
   return (
     <div>
       <label htmlFor={id} className="mb-1 block font-semibold">{label}</label>
       {hint && <p id={`${id}-hint`} className="mb-1 text-base text-muted-foreground">{hint}</p>}
-      {children({ id, "aria-describedby": described || undefined, "aria-invalid": problem ? true : undefined })}
+      {children({ id, "aria-describedby": described || undefined, "aria-invalid": problem || problemId ? true : undefined })}
       {problem && <p id={`${id}-problem`} className="mt-1 font-semibold text-owed">{problem}</p>}
     </div>
   );
 }
 
-export function TextField({ label, hint, problem, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & About) {
+export function TextField({ label, hint, problem, id, problemId, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & About) {
   return (
-    <Field label={label} hint={hint} problem={problem}>
+    <Field label={label} hint={hint} problem={problem} id={id} problemId={problemId}>
       {props => <input {...rest} {...props} className={cn(FIELD, className)} />}
     </Field>
   );

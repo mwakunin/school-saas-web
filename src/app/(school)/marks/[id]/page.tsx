@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ClassChoice } from "@/components/class-choice";
 import { Choice } from "@/components/field";
 import { AssessmentForm, type SetUp } from "@/components/marks/assessment-form";
-import { OpenAgain } from "@/components/marks/finish";
+import { OpenAgain, PutBack, Remove } from "@/components/marks/finish";
 import { MarkSheet } from "@/components/marks/mark-sheet";
 import { PageTitle, Stale, Waiting } from "@/components/page-states";
 import { LinkButton, TextLink } from "@/components/text-link";
@@ -51,7 +51,7 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
   // One set for a whole grade does not say which, so it is marked a class at a time.
   const of = classes.find(one => one.id === (marked.streamId ?? asked)) ?? ownClass(classes, me?.userId);
   const roll = useQuery(rollOf(of?.id ?? "", term.id));
-  const [open, setOpen] = useState<"change" | "again" | null>(null);
+  const [open, setOpen] = useState<"change" | "again" | "remove" | null>(null);
   const changed = useMarksChanged();
 
   const change = useMutation({
@@ -62,6 +62,7 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
   });
 
   const finished = Boolean(marked.publishedAt);
+  const removed = Boolean(marked.voidedAt);
   const show = (what: typeof open) => {
     change.reset();
     setOpen(what);
@@ -74,11 +75,16 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
         <PageTitle tab={marked.title}>{marked.title}</PageTitle>
         <p>{[subject.data?.name, of?.name, term.name].filter(Boolean).join(", ")}</p>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Badge variant={finished ? "done" : "waiting"}>{finished ? "Finished" : "Being marked"}</Badge>
+          {removed ? <Badge>Removed</Badge> : <Badge variant={finished ? "done" : "waiting"}>{finished ? "Finished" : "Being marked"}</Badge>}
           <span className="text-muted-foreground">
             {[KINDS[marked.kind as Kind], marked.administeredOn && onDay(marked.administeredOn), marked.weight && `weight ${Number(marked.weight)}`].filter(Boolean).join(", ")}
           </span>
-          {!finished && !open && <LinkButton onClick={() => show("change")}>Change how it is set up</LinkButton>}
+          {!finished && !removed && !open && (
+            <>
+              <LinkButton onClick={() => show("change")}>Change how it is set up</LinkButton>
+              <LinkButton onClick={() => show("remove")}>Remove it</LinkButton>
+            </>
+          )}
         </p>
       </div>
 
@@ -101,6 +107,9 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
           onCancel={() => show(null)}
         />
       )}
+
+      {open === "remove" && <Remove marked={marked} onDone={() => show(null)} />}
+      {removed && <PutBack marked={marked} />}
 
       {marked.streamId === null && of && (
         <div className="max-w-60"><ClassChoice classes={classes} value={of.id} onChange={event => setClass(event.target.value)} /></div>

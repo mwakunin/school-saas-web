@@ -25,13 +25,21 @@ it("gives a level to each sub-strand, and to a strand that has none", () => {
   expect(parts.map(({ id, code, title }) => [id, code, title])).toEqual([["n1", "1.1", "Whole numbers"], ["n2", "1.2", "Fractions"], ["g", "2", "Geometry"]]);
 });
 
-it("sends only what differs, and keeps the comment on it", () => {
+it("sends only what differs, with what was there, and keeps the comment on it", () => {
   const marked = { maxScore: 30, scores: [score("a", { rawScore: "24.00", comment: "Neat" }), score("b", { isAbsent: true }), score("c", { rawScore: "9.00" })] };
   const typed = { "a:": "25", "b:": "ABS", "c:": "" };
   const boxes = unsaved(typed, savedBoxes(marked), 30);
   expect(toScores(boxes, marked)).toEqual([
-    { enrollmentId: "a", isAbsent: false, rawScore: 25, comment: "Neat" },
-    { enrollmentId: "c", isAbsent: false },
+    { enrollmentId: "a", isAbsent: false, rawScore: 25, comment: "Neat", was: { rawScore: 24, level: null, isAbsent: false } },
+    { enrollmentId: "c", isAbsent: false, was: { rawScore: 9, level: null, isAbsent: false } },
+  ]);
+});
+
+it("says that somebody was absent, or at which level, when that is changed", () => {
+  const marked = { maxScore: null, scores: [score("a", { isAbsent: true }), score("b", { level: "meeting" })] };
+  expect(toScores([["a:", "EE"], ["b:", "ABS"]], marked)).toMatchObject([
+    { enrollmentId: "a", level: "exceeding", was: { rawScore: null, level: null, isAbsent: true } },
+    { enrollmentId: "b", isAbsent: true, was: { rawScore: null, level: "meeting", isAbsent: false } },
   ]);
 });
 

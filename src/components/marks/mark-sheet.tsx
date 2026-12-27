@@ -23,9 +23,10 @@ import {
 import { useMe } from "@/lib/me";
 import { type Pasted, place, readCells } from "@/lib/paste-marks";
 import { fullName } from "@/lib/register";
-import { useDraft } from "@/lib/use-draft";
+import { useWatchedDraft } from "@/lib/use-draft";
 import { cn } from "@/lib/utils";
 
+import { Crossed, crossedId } from "../crossed";
 import { FIELD } from "../field";
 import { SaveProblem } from "../page-states";
 import { LinkButton } from "../text-link";
@@ -61,11 +62,13 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
   className: string;
 }) {
   const max = marked.maxScore;
-  const open = !marked.publishedAt;
+  const open = !marked.publishedAt && !marked.voidedAt;
   const userId = useMe().data?.userId ?? "";
   const client = useQueryClient();
   const changed = useMarksChanged();
-  const [draft, change, kept] = useDraft(`marks:${userId}:${marked.id}`);
+  const saved = savedBoxes(marked);
+  const draft = useWatchedDraft(`marks:${userId}:${marked.id}`, saved, (_box, text) => tidied(text, max));
+  const { change, kept } = draft;
   const [here, setHere] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   /** Why a paste was not taken. */
@@ -82,11 +85,11 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
     const { enrollmentId, partId } = inBox(box);
     return partIds.has(partId) && (marked.streamId === null || onRoll.has(enrollmentId));
   }));
-  const typed = withBox(draft);
-  const saved = savedBoxes(marked);
+  const typed = withBox(draft.typed);
   const shown = (box: string) => typed[box] ?? saved[box] ?? "";
   const waiting = unsaved(typed, saved, max);
-  const wrong = waiting.filter(([, text]) => readBox(text, max).is === "wrong").map(([box]) => inBox(box));
+  /** What has to be put right, or chosen, before anything is saved. */
+  const wrong = waiting.filter(([box, text]) => draft.crossed.has(box) || readBox(text, max).is === "wrong").map(([box]) => inBox(box));
   const wrongHere = wrong.filter(({ enrollmentId }) => onRoll.has(enrollmentId));
 
   const save = useMutation({
@@ -94,15 +97,25 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
       setSent(0);
       return saveScores(marked.id, toScores(boxes, marked), setSent);
     },
-    onSuccess: async () => {
-      await changed();
-      const now = client.getQueryData(assessmentOf(marked.id).queryKey);
-      // What reached the school is let go of. Anything typed since then stays.
-      if (now)
-        change(old => Object.fromEntries(unsaved(withBox(old), savedBoxes(now), max)));
-    },
-    onError: () => void changed(),
+    onSuccess: (_done, sent) => settle(sent),
+    onError: (_error, sent) => void settle(sent),
   });
+
+  /** What reached the school is let go of. Anything typed since then stays. */
+  const settle = async (sent: [string, string][]) => {
+    await changed();
+    const now = client.getQueryData(assessmentOf(marked.id).queryKey);
+    if (now) {
+      const boxes = savedBoxes(now);
+      draft.arrived(Object.fromEntries(sent), boxes);
+      change(old => Object.fromEntries(unsaved(withBox(old), boxes, max)));
+    }
+  };
+
+  const choose = (which: (box: string) => void, box: string) => {
+    save.reset();
+    which(box);
+  };
 
   const put = (boxes: Record<string, string>) => {
     // One save at a time: a second could arrive before the first, which would then undo it.
@@ -190,7 +203,7 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
       )}
       {!open && waiting.length > 0 && (
         <Alert variant="problem">
-          {`${counted(waiting.length, "box", "boxes")} you filled in on this computer had not been saved when marking was finished. To save them, open it again.`}
+          {`${counted(waiting.length, "box", "boxes")} you filled in on this computer had not been saved when ${marked.voidedAt ? "this was removed. To save them, put it back" : "marking was finished. To save them, open it again"}.`}
         </Alert>
       )}
       {open && note && (
@@ -226,7 +239,13 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
                 const box = boxOf(pupil.enrollmentId, part?.id ?? null);
                 const text = shown(box);
                 const says = readBox(text, max);
-                return { part, box, text, why: says.is === "wrong" && here !== box ? says.why : null };
+                return {
+                  part,
+                  box,
+                  text,
+                  why: says.is === "wrong" && here !== box ? says.why : null,
+                  crossed: open && typed[box] !== undefined && draft.crossed.has(box),
+                };
               });
               const problems = boxes.filter(({ why }) => why);
               return (
@@ -242,16 +261,28 @@ export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: 
                         {problems.map(({ part, why }) => part ? `${part.code}: ${why}.` : `${why}.`).join(" ")}
                       </span>
                     )}
+                    {boxes.filter(({ crossed }) => crossed).map(({ part, box }) => (
+                      <Crossed
+                        key={box}
+                        field={box}
+                        of={part ? `${name}, ${part.code}` : name}
+                        part={part?.code}
+                        theirs={saved[box] ?? ""}
+                        onTake={() => choose(draft.takeTheirs, box)}
+                        onKeep={() => choose(draft.keepMine, box)}
+                      />
+                    ))}
                   </RowName>
-                  {boxes.map(({ part, box, text, why }, column) => (
+                  {boxes.map(({ part, box, text, why, crossed }, column) => (
                     <Td key={box} figure={!parts} className={cn("align-middle", parts && "px-1 text-center sm:px-1")}>
                       {open
                         ? (
                             <input
                               {...{ [BOX]: at(row, column) }}
+                              id={box}
                               aria-label={part ? `${name}, ${part.code} ${part.title}` : `${name}, mark out of ${max}`}
-                              aria-invalid={why ? true : undefined}
-                              aria-describedby={why ? `why-${pupil.enrollmentId}` : undefined}
+                              aria-invalid={why || crossed ? true : undefined}
+                              aria-describedby={[why && `why-${pupil.enrollmentId}`, crossed && crossedId(box)].filter(Boolean).join(" ") || undefined}
                               inputMode={parts ? "numeric" : "decimal"}
                               enterKeyHint="next"
                               autoComplete="off"
