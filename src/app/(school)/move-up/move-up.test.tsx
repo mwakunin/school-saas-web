@@ -96,3 +96,21 @@ it("says when the list of who is left could not be brought up to date", async ()
   await user.click(await screen.findByRole("button", { name: "Move 3 pupils" }));
   expect(await screen.findByText(/could not be refreshed, and may be out of date/)).toBeTruthy();
 });
+
+it("keeps the class and the day as they were sent while it moves them", async () => {
+  let answer!: () => void;
+  fakeApi({
+    ...signedIn("bursar"),
+    ...twoYears,
+    "GET /students": { status: 200, body: { students: here.slice(0, 1), total: 1 } },
+    "POST /students/a/enrollments": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 201 });
+    }),
+  });
+  const { user } = show(<MoveUp />);
+  await user.selectOptions(await screen.findByLabelText("Which class"), "4b");
+  await user.click(await screen.findByRole("button", { name: "Move 1 pupil" }));
+  await user.selectOptions(screen.getByLabelText("Into"), "5g");
+  answer();
+  expect((await screen.findByRole("status")).textContent).toBe("1 pupil moved into Grade 5 Blue, 2027.");
+});
