@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  path_filters:
+    # Written by `pnpm codegen` from the API, where its routes are reviewed.
+    - "!src/lib/api/schema.d.ts"
