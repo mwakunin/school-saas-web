@@ -1,6 +1,6 @@
 import { answer, unlessThere } from "./api/answer";
 import { api } from "./api/client";
-import type { SchoolClass, Term } from "./school";
+import type { SchoolClass } from "./school";
 
 export interface TermDates {
   number: number;
@@ -15,43 +15,66 @@ export function yearsOn(date: string, years: number): string {
   return day.toISOString().slice(0, 10);
 }
 
+/** Something wrong with a term's days, and which of the two it is said under. */
+export interface TermProblem {
+  day: "startsOn" | "endsOn";
+  says: string;
+}
+
 /** What is wrong with a year's term dates, by term number. */
-export function termProblems(terms: TermDates[]): Map<number, string> {
-  const problems = new Map<number, string>();
+export function termProblems(terms: TermDates[]): Map<number, TermProblem> {
+  const problems = new Map<number, TermProblem>();
   for (const [index, term] of terms.entries()) {
     const before = terms[index - 1];
-    if (!term.startsOn || !term.endsOn)
-      problems.set(term.number, "Choose both days.");
+    if (!term.startsOn)
+      problems.set(term.number, { day: "startsOn", says: "Choose the first day." });
+    else if (!term.endsOn)
+      problems.set(term.number, { day: "endsOn", says: "Choose the last day." });
     else if (term.endsOn <= term.startsOn)
-      problems.set(term.number, "The last day has to be after the first.");
+      problems.set(term.number, { day: "endsOn", says: "The last day has to be after the first." });
     else if (before && term.startsOn <= before.endsOn)
-      problems.set(term.number, `This starts before term ${before.number} ends.`);
+      problems.set(term.number, { day: "startsOn", says: `Term ${term.number} starts before term ${before.number} ends.` });
   }
   return problems;
 }
 
-/** Sets a new year up beside the one that is running. Safe to start again if it stops half way. */
+/**
+ * Sets a new year up beside the one that is running. Safe to start again if it
+ * stops half way. A term or class that is there already is left alone, and
+ * named in `kept` if it is not as it was asked for here.
+ */
 export async function openYear({ year, terms, classes }: {
   year: number;
   terms: TermDates[];
-  classes: Pick<SchoolClass, "gradeLevelId" | "stream" | "classTeacherId">[];
-}): Promise<string> {
+  classes: Pick<SchoolClass, "gradeLevelId" | "stream" | "name" | "classTeacherId">[];
+}): Promise<{ id: string; kept: string[] }> {
   await unlessThere(answer(api.POST("/academic-years", { body: { year } })));
   const years = await answer(api.GET("/academic-years"));
   const academicYearId = years.find(one => one.year === year)!.id;
-  for (const term of terms)
-    await unlessThere(answer(api.POST("/terms", { body: { academicYearId, ...term } })));
-  for (const { gradeLevelId, stream, classTeacherId } of classes) {
-    await unlessThere(answer(api.POST("/streams", {
-      body: { academicYearId, gradeLevelId, name: stream, classTeacherId: classTeacherId ?? undefined },
-    })));
+  const oldTerms: typeof terms = [];
+  for (const term of terms) {
+    if (!await unlessThere(answer(api.POST("/terms", { body: { academicYearId, ...term } }))))
+      oldTerms.push(term);
   }
-  return academicYearId;
-}
+  const oldClasses: typeof classes = [];
+  for (const one of classes) {
+    const { gradeLevelId, stream, classTeacherId } = one;
+    if (!await unlessThere(answer(api.POST("/streams", { body: { academicYearId, gradeLevelId, name: stream, classTeacherId: classTeacherId ?? undefined } }))))
+      oldClasses.push(one);
+  }
 
-/** Moves the school to a term, and to its year with it. */
-export async function moveTo(term: Term, yearIsCurrent: boolean): Promise<void> {
-  if (!yearIsCurrent)
-    await answer(api.PATCH("/academic-years/{id}", { params: { path: { id: term.academicYearId } }, body: { isCurrent: true } }));
-  await answer(api.PATCH("/terms/{id}", { params: { path: { id: term.id } }, body: { isCurrent: true } }));
+  const termsThere = oldTerms.length > 0 ? await answer(api.GET("/terms", { params: { query: { academicYearId } } })) : [];
+  const classesThere = oldClasses.length > 0 ? await answer(api.GET("/streams")) : [];
+  return {
+    id: academicYearId,
+    kept: [
+      ...oldTerms
+        .filter(term => termsThere.some(one => one.number === term.number && (one.startsOn !== term.startsOn || one.endsOn !== term.endsOn)))
+        .map(term => `Term ${term.number}`),
+      ...oldClasses
+        .filter(asked => classesThere.some(one =>
+          one.academicYearId === academicYearId && one.gradeLevelId === asked.gradeLevelId && one.name === asked.stream && one.classTeacherId !== asked.classTeacherId))
+        .map(asked => asked.name),
+    ],
+  };
 }
