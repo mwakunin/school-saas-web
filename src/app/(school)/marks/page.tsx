@@ -15,7 +15,7 @@ import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { type Subject, subjects, taughtIn } from "@/lib/curriculum";
 import { onDay, today } from "@/lib/dates";
-import { type Assessment, assessmentsOf, KINDS, useMarksChanged } from "@/lib/marks";
+import { type Assessment, assessmentsOf, KINDS, satIn, useMarksChanged } from "@/lib/marks";
 import { useMe } from "@/lib/me";
 import { classesIn, ownClass, type SchoolClass, type SchoolShape, type Term } from "@/lib/school";
 import { useKept } from "@/lib/use-kept";
@@ -78,8 +78,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
 
   const nameOf = new Map(all.data.map(subject => [subject.id, subject.name]));
   const taught = taughtIn(all.data, of);
-  // One for a whole grade does not say which grade. Its subject may.
-  const here = list.data.filter(one => one.streamId || taught.some(({ id }) => id === one.learningAreaId));
+  const here = satIn(of, list.data, all.data);
   const marking = here.filter(one => !one.publishedAt);
   const finished = here.filter(one => one.publishedAt).toReversed();
 
