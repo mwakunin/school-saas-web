@@ -17,22 +17,29 @@ const NOT_SET = {
   urlRegistrationError: null,
 };
 
-it("saves the school's details, with an emptied one taken away", async () => {
-  const school = { id: "s", name: "Mwangaza", county: "Kiambu", postalAddress: null, phone: "0720 111 222", email: null, showsPositions: true };
-  const calls = fakeApi({ "GET /school": { status: 200, body: school }, "PATCH /school": { status: 200, body: school } });
+it("saves only what was changed of the school's details, with an emptied one taken away", async () => {
+  let school: object = { id: "s", name: "Mwangaza", county: "Kiambu", postalAddress: null, phone: "0720 111 222", email: null, showsPositions: true };
+  const calls = fakeApi({
+    "GET /school": () => ({ status: 200, body: school }),
+    "PATCH /school": ({ body }) => {
+      school = { ...school, ...body as object, county: null };
+      return { status: 200, body: school };
+    },
+  });
   const { user } = show(<SchoolDetails />);
   await user.clear(await screen.findByLabelText("County"));
-  await user.click(screen.getByRole("checkbox", { name: /position in class/ }));
+  await user.type(screen.getByLabelText("Phone"), "3 ");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect((await screen.findByRole("status")).textContent).toBe("Saved.");
-  expect(calls.find(call => call.to === "PATCH /school")?.body).toEqual({
-    name: "Mwangaza",
-    county: "",
-    postalAddress: "",
-    phone: "0720 111 222",
-    email: "",
-    showsPositions: false,
-  });
+  // Whether it ranks its pupils is not touched, whatever another head has made of it since.
+  expect(calls.find(call => call.to === "PATCH /school")?.body).toEqual({ county: "", phone: "0720 111 2223" });
+
+  await user.type(screen.getByLabelText("County"), "Nairobi");
+  expect(screen.queryByText("Saved.")).toBeNull();
+  await user.clear(screen.getByLabelText("County"));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.getByText("Saved.")).toBeTruthy();
+  expect(calls.filter(call => call.to === "PATCH /school")).toHaveLength(1);
 });
 
 it("sets the M-Pesa number up, and shows what Safaricom answered", async () => {

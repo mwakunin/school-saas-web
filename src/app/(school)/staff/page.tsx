@@ -76,7 +76,7 @@ export default function Staff() {
                 )
               : (
                   <Person member={member}>
-                    <LinkButton onClick={() => show(member.id)}>
+                    <LinkButton disabled={change.isPending} onClick={() => show(member.id)}>
                       Switch off
                       <span className="sr-only">{` ${named(member)}, ${ROLES[member.role].toLowerCase()}`}</span>
                     </LinkButton>
@@ -95,7 +95,13 @@ export default function Staff() {
             {gone.map(member => (
               <li key={member.id} className="py-3">
                 <Person member={member}>
-                  <LinkButton disabled={change.isPending} onClick={() => change.mutate({ id: member.id, isActive: true })}>
+                  <LinkButton
+                    disabled={change.isPending}
+                    onClick={() => {
+                      setClosing(null);
+                      change.mutate({ id: member.id, isActive: true });
+                    }}
+                  >
                     Give back
                     <span className="sr-only">{` ${named(member)}’s access as ${ROLES[member.role].toLowerCase()}`}</span>
                   </LinkButton>

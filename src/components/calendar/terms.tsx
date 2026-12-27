@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import { moveTo, type TermDates, termProblems } from "@/lib/calendar";
+import { type TermDates, termProblems } from "@/lib/calendar";
 import { onDay } from "@/lib/dates";
 import { SCHOOL, type Term, type Year } from "@/lib/school";
 
@@ -34,7 +34,8 @@ export function Terms({ year, terms }: { year: Year; terms: Term[] }) {
     ...settled,
   });
   const move = useMutation({
-    mutationFn: (term: Term) => moveTo(term, year.isCurrent),
+    // The API makes its year the current one with it.
+    mutationFn: ({ id }: Term) => answer(api.PATCH("/terms/{id}", { params: { path: { id } }, body: { isCurrent: true } })),
     // What is owed is by the current year's classes, and marks are for its terms.
     onSuccess: () => setOpen(null),
     onSettled: () => client.invalidateQueries(),
@@ -123,8 +124,11 @@ function DatesForm({ term, others, pending, error, onSubmit, onCancel }: {
 }) {
   const [dates, setDates] = useState<TermDates>({ number: term.number, startsOn: term.startsOn, endsOn: term.endsOn });
   const year = [...others.filter(one => one.number !== term.number), dates].toSorted((a, b) => a.number - b.number);
-  // Moving one term into the next is as wrong as moving it into the last.
-  const problem = [...termProblems(year).values()][0];
+  const problems = termProblems(year);
+  const next = year.find(one => one.number > term.number);
+  const inNext = next && problems.get(next.number);
+  // Moving one term into the next is as wrong as moving it into the last, and it is the last day that does it.
+  const problem = problems.get(term.number) ?? (inNext && { ...inNext, day: "endsOn" as const });
 
   return (
     <FormCard
