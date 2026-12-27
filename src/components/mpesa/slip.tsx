@@ -37,14 +37,17 @@ export function Slip({ transaction, onDone }: {
 
   /**
    * It may have been done after all, or somebody else got there first. If so
-   * this slip leaves the list, and takes what it was saying with it.
+   * this slip leaves the list, and takes what it was saying with it. The
+   * payment itself is asked for, since a search can empty the list too.
    */
   const recheck = async () => {
+    const asked = answer(api.GET("/mpesa/transactions", { params: { query: { q: transaction.transactionId } } })).catch(() => null);
     await refresh();
-    const lists = client.getQueriesData<{ transactions: Transaction[] }>({ queryKey: [...MONEY, "payments", "unmatched"], type: "active" });
-    if (lists.length > 0 && !lists.some(([, list]) => list?.transactions.some(t => t.id === transaction.id))) {
+    const now = (await asked)?.transactions.find(t => t.id === transaction.id);
+    if (now && now.status !== "unmatched") {
       onDone({
-        text: `This ${kes(transaction.amountCents)} is not waiting any more: it has been matched or set aside already. Look under Matched or Set aside.`,
+        text: `This ${kes(transaction.amountCents)} is not waiting any more: ${now.matchedTo ? `it is on ${now.matchedTo.name}'s account` : "it has been set aside"}.`,
+        pupilId: now.matchedTo?.studentId,
         unexpected: true,
       });
     }
