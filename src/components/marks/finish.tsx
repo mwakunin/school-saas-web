@@ -8,8 +8,8 @@ import { fullName } from "@/lib/register";
 
 import { FormCard } from "../form-card";
 
-/** Closes an assessment, so that it counts. */
-export function Finish({ marked, without, onDone }: { marked: Marked; without: OnRoll[]; onDone: () => void }) {
+/** Closes an assessment, so that it counts. `without` is who in this class has nothing at all. */
+export function Finish({ marked, without, className, onDone }: { marked: Marked; without: OnRoll[]; className: string; onDone: () => void }) {
   const changed = useMarksChanged();
   const finish = useMutation({
     mutationFn: () => answer(api.POST("/assessments/{id}/publish", { params: { path: { id: marked.id } } })),
@@ -20,9 +20,10 @@ export function Finish({ marked, without, onDone }: { marked: Marked; without: O
     <FormCard title="Finish marking" action="Marking is finished" pending={finish.isPending} error={finish.error} onSubmit={() => finish.mutate()} onCancel={onDone}>
       {without.length > 0 && (
         <p>
-          {`${counted(without.length, "pupil has", "pupils have")} no mark: ${without.map(fullName).join(", ")}. It counts as nothing, not as zero.`}
+          {`${counted(without.length, "pupil has", "pupils have")} no ${marked.maxScore === null ? "level" : "mark"}: ${without.map(fullName).join(", ")}. It counts as nothing, not as zero.`}
         </p>
       )}
+      {marked.streamId === null && <p className="font-semibold">{`This finishes it for every class that has it. Only ${className} is looked at here.`}</p>}
       <p>It then counts in the term’s results. Nobody can change a mark unless it is opened again.</p>
     </FormCard>
   );

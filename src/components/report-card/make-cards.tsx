@@ -4,7 +4,8 @@ import { useState } from "react";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
-import { assessmentsOf, type OnRoll } from "@/lib/marks";
+import { subjects } from "@/lib/curriculum";
+import { assessmentsOf, type OnRoll, satIn } from "@/lib/marks";
 import { oneByOne, type Refused } from "@/lib/one-by-one";
 import { fullName } from "@/lib/register";
 import { useCardsChanged } from "@/lib/report-cards";
@@ -23,6 +24,7 @@ export function MakeCards({ term, of, without }: { term: Term; of: SchoolClass; 
   const changed = useCardsChanged();
   const results = useQuery(resultsIn(term.id, { streamId: of.id }));
   const assessments = useQuery(assessmentsOf(term.id, of.id));
+  const all = useQuery(subjects);
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
   const [refused, setRefused] = useState<Refused<OnRoll>[]>([]);
@@ -37,8 +39,8 @@ export function MakeCards({ term, of, without }: { term: Term; of: SchoolClass; 
     onSettled: changed,
   });
 
-  if (!results.data || !assessments.data)
-    return <Waiting query={results.data ? assessments : results} />;
+  if (!results.data || !assessments.data || !all.data)
+    return <Waiting query={!results.data ? results : !assessments.data ? assessments : all} />;
 
   const has = new Set(results.data.map(one => one.enrollmentId));
   const ready = without.filter(pupil => has.has(pupil.enrollmentId));
@@ -55,8 +57,9 @@ export function MakeCards({ term, of, without }: { term: Term; of: SchoolClass; 
     );
   }
 
-  const marking = assessments.data.filter(one => !one.publishedAt).length;
-  const since = finishedSince(results.data, assessments.data).length;
+  const sat = satIn(of, assessments.data, all.data);
+  const marking = sat.filter(one => !one.publishedAt).length;
+  const since = finishedSince(results.data, sat).length;
 
   return (
     <>

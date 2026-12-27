@@ -5,7 +5,7 @@ import { counted } from "@/lib/counted";
 import { type Subject, subjects } from "@/lib/curriculum";
 import { atTime } from "@/lib/dates";
 import { LEVELS, levelNamed } from "@/lib/levels";
-import { type Assessment, assessmentsOf, type OnRoll, rollOf } from "@/lib/marks";
+import { type Assessment, assessmentsOf, type OnRoll, rollOf, satIn } from "@/lib/marks";
 import { useIsHead } from "@/lib/me";
 import { fullName } from "@/lib/register";
 import { averageOf, finishedSince, orderOf, outOf100, type Result, resultsIn } from "@/lib/results";
@@ -33,7 +33,7 @@ export function ClassResults({ term, of, ranked }: { term: Term; of: SchoolClass
   return (
     <>
       <Stale query={results} />
-      <Standing term={term} of={of} results={results.data!} assessments={assessments.data!} subjects={all.data!} />
+      <Standing term={term} of={of} results={results.data!} assessments={satIn(of, assessments.data!, all.data!)} subjects={all.data!} />
       {results.data!.length > 0 && <Sheet term={term} of={of} roll={roll.data!} results={results.data!} subjects={all.data!} places={ranked ? places : null} />}
     </>
   );
