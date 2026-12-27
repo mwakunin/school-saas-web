@@ -154,6 +154,46 @@ const SCREENS: Screen[] = [
       await page.getByText(/in a later year yet|Who is/).first().waitFor();
     },
   },
+  { name: "marks", path: "/marks", as: "teacher", ready: /Out of/ },
+  { name: "marks-new", path: "/marks", as: "teacher", ready: /Out of/, then: press("Set up an assessment") },
+  { name: "mark-sheet", path: "/marks", as: "teacher", ready: /Being marked/, then: page => open(page, page.locator("tbody a").first(), /pupils marked/) },
+  {
+    name: "mark-sheet-typed",
+    path: "/marks",
+    // What is typed is kept in the window, so not the teacher's, who finishes this one below.
+    as: "head",
+    ready: /Out of/,
+    then: async (page) => {
+      await page.getByLabel("Class").selectOption({ label: "Grade 4 Blue" });
+      await page.getByText("Being marked").waitFor();
+      await open(page, page.locator("tbody a").first(), /pupils marked/);
+      const boxes = page.getByRole("textbox", { name: /mark out of/ });
+      await boxes.nth(0).fill("610");
+      await boxes.nth(1).fill("55");
+      await boxes.nth(2).focus();
+      await page.getByText("More than 100").waitFor();
+    },
+  },
+  {
+    name: "mark-sheet-finish",
+    path: "/marks",
+    as: "teacher",
+    ready: /Being marked/,
+    then: async (page) => {
+      await open(page, page.locator("tbody a").first(), /pupils marked/);
+      await press("Finish marking")(page);
+    },
+  },
+  {
+    name: "mark-sheet-done",
+    path: "/marks",
+    as: "teacher",
+    ready: /Finished/,
+    then: async (page) => {
+      await open(page, page.getByRole("region", { name: "Finished" }).locator("tbody a").first(), /pupils marked/);
+      await press(/^Open it again/)(page);
+    },
+  },
   { name: "subjects", path: "/subjects", as: "head", ready: /Kiswahili/ },
   { name: "subject", path: "/subjects", as: "head", ready: /Kiswahili/, then: page => open(page, page.getByRole("link", { name: "Mathematics" }), /Add a strand/) },
   {

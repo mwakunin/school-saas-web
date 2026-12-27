@@ -68,5 +68,9 @@ export function classesIn({ classes, years }: SchoolShape, yearId = years.find(y
   return classes.filter(one => one.academicYearId === yearId);
 }
 
+/** The class somebody is the class teacher of, or the first. */
+export const ownClass = (classes: SchoolClass[], userId: string | undefined): SchoolClass | undefined =>
+  classes.find(one => one.classTeacherId !== null && one.classTeacherId === userId) ?? classes[0];
+
 export const STAY = { day: "Day pupils", boarder: "Boarders" } as const;
 export type Stay = keyof typeof STAY;
