@@ -21,6 +21,15 @@ export async function signIn(email: string, password: string): Promise<void> {
   tellOtherTabs();
 }
 
+/** Texts a code to a phone number. */
+export const textCode = (phoneNumber: string) => told(authClient.phoneNumber.sendOtp({ phoneNumber }));
+
+/** Signs in with the code that was texted. Somebody new gets an account for the number. */
+export async function signInWithCode(phoneNumber: string, code: string): Promise<void> {
+  await told(authClient.phoneNumber.verify({ phoneNumber, code }));
+  tellOtherTabs();
+}
+
 export async function signOut(): Promise<void> {
   await told(authClient.signOut());
   tellOtherTabs();

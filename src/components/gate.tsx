@@ -8,6 +8,7 @@ import { useMe } from "@/lib/me";
 import { homeOf, mayOpen, placeAt } from "@/lib/places";
 
 import { DoorPage } from "./door-page";
+import { FindChildren } from "./find-children";
 import { PageTitle, Waiting } from "./page-states";
 import { SignOut } from "./sign-out";
 import { TextLink } from "./text-link";
@@ -46,10 +47,11 @@ export function Gate({ children }: { children: ReactNode }) {
 
   if (status === 404) {
     return (
-      <DoorPage title="No school here">
+      <DoorPage title="You have no access here yet">
+        <FindChildren />
         <p>
-          There is no school at this address, or your account has no access to it. Check the address against the one
-          your school gave you. If it is right, ask the office to add you.
+          If you work at this school, ask the head to add you. If there is no school at this address, check it against
+          the one your school gave you.
         </p>
         <SignOut />
       </DoorPage>

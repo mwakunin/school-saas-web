@@ -12,6 +12,7 @@ This is the web app of a school management system for Kenyan schools, Grade 1 to
 - **A payment and a batch of texts go through `useOneAct`** (`src/lib/one-act.ts`). After no answer it can only send exactly the same thing again, under the same `Idempotency-Key`. A corrected body would be a second payment. Closing the form or leaving the page does not end the doubt: what was sent is kept until it is settled, and the form opens with it.
 - **What one person saw or began never passes to the next.** Every tab shares one session, so signing in or out tells the other tabs, and they empty themselves and ask again who this is (`src/lib/session.ts`).
 - **The screens work nothing out.** Balances, counts and who may do what come from the API. The gate decides what to draw, never what is allowed.
+- **A parent's pages have their own endpoints.** They read `/portal/*` and never the office's, so nothing the office sees can reach a parent by a page being reused.
 - **The API's types are generated** from its own description: `pnpm codegen` writes `src/lib/api/schema.d.ts`, which is committed and never edited by hand. Nothing checks the two repositories against each other, so run it whenever the API's routes change.
 - **Say what happened to the person's work**, in the words they use at the counter: pupil, term, class, paid. No status codes, no field names, and nothing that says only "error".
 - **Every screen works at 360 px and with a keyboard.** `pnpm screens` checks both widths against the demo school.

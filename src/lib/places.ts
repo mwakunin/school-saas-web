@@ -15,6 +15,7 @@ const OFFICE: Role[] = ["admin", "bursar"];
 const HEAD: Role[] = ["admin"];
 const TEACHING: Role[] = ["admin", "teacher"];
 const STAFF: Role[] = ["admin", "bursar", "teacher"];
+const PARENTS: Role[] = ["guardian"];
 
 /** Every place in the app, in the order the header lists them. */
 export const SECTIONS: { name: string; places: Place[] }[] = [
@@ -56,6 +57,11 @@ export const SECTIONS: { name: string; places: Place[] }[] = [
       { href: "/paybill", label: "M-Pesa number", roles: HEAD },
       { href: "/history", label: "History", roles: HEAD },
     ],
+  },
+  {
+    // Last, so that somebody who also works here starts with their work.
+    name: "My children",
+    places: [{ href: "/children", label: "My children", roles: PARENTS }],
   },
 ];
 

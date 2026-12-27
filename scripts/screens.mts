@@ -51,6 +51,7 @@ const SHEET = [
 
 const SCREENS: Screen[] = [
   { name: "sign-in", path: "/sign-in", ready: /Sign in/, as: "nobody" },
+  { name: "sign-in-phone", path: "/sign-in/phone", ready: /Text me a code/, as: "nobody" },
   { name: "forgot-password", path: "/forgot-password", ready: /Send the link/, as: "nobody" },
   { name: "reset-password", path: "/reset-password?token=x", ready: /Change my password/, as: "nobody" },
   { name: "accept-invitation", path: "/accept-invitation?token=x", ready: /Accept/, as: "nobody" },
@@ -282,6 +283,20 @@ const SCREENS: Screen[] = [
     then: async (page) => {
       await page.getByLabel("Your sheet").setInputFiles({ name: "grade 1.csv", mimeType: "text/csv", buffer: Buffer.from(SHEET) });
       await page.getByText(/things to put right/).waitFor();
+    },
+  },
+  { name: "children", path: "/children", as: "parent", ready: /Balance/ },
+  { name: "child-fees", path: "/children", as: "parent", ready: /Balance/, then: page => open(page, page.locator("tbody a").first(), /Business number|how to pay/) },
+  {
+    name: "child-results",
+    path: "/children",
+    as: "parent",
+    ready: /Balance/,
+    then: async (page) => {
+      await open(page, page.locator("tbody a").first(), /How to pay/);
+      await open(page, page.getByRole("link", { name: "Results" }), /marks so far|Report card for/);
+      await page.locator("summary").nth(1).click();
+      await page.getByText(/^Present \d+/).first().waitFor();
     },
   },
 ];

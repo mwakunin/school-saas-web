@@ -94,8 +94,37 @@ it("does not say who is signed in when signing out gets no answer", async () => 
   expect(alert.textContent).not.toContain("You are still signed in");
 });
 
-it("says so when there is no school at the address", async () => {
+it("says so to somebody with no access, or at an address with no school", async () => {
   fakeApi({ "GET /me": { status: 404, body: { message: "No school found for this address" } } });
   show(<Gate>the books</Gate>);
-  expect(await screen.findByRole("heading", { name: "No school here" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "You have no access here yet" })).toBeTruthy();
+});
+
+it("finds the children of a parent who has just signed in for the first time", async () => {
+  let linked = false;
+  fakeApi({
+    "GET /me": () => linked ? me("guardian") : { status: 404, body: { message: "Not Found" } },
+    "POST /portal/claim": () => {
+      linked = true;
+      return { status: 200, body: { linked: 1, alreadyLinked: 0, children: 1, matchedOn: ["phone"], ambiguous: false } };
+    },
+  });
+  const { user } = show(inside);
+  await user.click(await screen.findByRole("button", { name: "Find my children" }));
+  await waitFor(() => expect(went.replace).toHaveBeenCalledWith("/children"));
+});
+
+const none = { linked: 0, alreadyLinked: 0, children: 0, matchedOn: [], ambiguous: false };
+
+it.each([
+  ["no parent has their number", { status: 200, body: { ...none, matchedOn: ["phone"] } }, /no parent with your phone number\./],
+  ["two parents share it", { status: 200, body: { ...none, matchedOn: ["phone"], ambiguous: true } }, /cannot tell which is you/],
+  ["the school ended their access", { status: 403, body: { message: "Your access to this school's portal has been ended." } }, /has ended your access/],
+  ["there is no school there", { status: 404, body: { message: "Not Found" } }, /no school at this address\. Check/],
+])("says why no children were found when %s", async (_, answer, why) => {
+  fakeApi({ "GET /me": { status: 404, body: { message: "Not Found" } }, "POST /portal/claim": answer });
+  const { user } = show(<Gate>the books</Gate>);
+  await user.click(await screen.findByRole("button", { name: "Find my children" }));
+  expect(await screen.findByText(why)).toBeTruthy();
+  expect(screen.queryByText("the books")).toBeNull();
 });
