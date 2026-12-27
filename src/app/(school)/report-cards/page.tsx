@@ -99,8 +99,8 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
           {`${outdated.length === 1 ? "It has" : "They have"} to be made again before the parents can have ${outdated.length === 1 ? "it" : "them"}${head ? "" : ", which the head does"}.`}
         </Alert>
       )}
-      {!held && without.length + outdated.length > 0 && (head
-        ? <MakeCards term={term} of={of} without={without} outdated={outdated} />
+      {without.length + outdated.length > 0 && (head
+        ? <MakeCards term={term} of={of} without={without} outdated={outdated} held={held} />
         : rows.length === 0 && <p>The head makes them, once the results are worked out.</p>)}
 
       {waiting.length > 0 && (head || of.classTeacherId === me?.userId

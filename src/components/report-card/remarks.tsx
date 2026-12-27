@@ -55,7 +55,8 @@ export function Remarks({ term, of, rows, head, held }: {
   const refresh = useCardsChanged();
   const [typed, change, kept] = useDraft(`cards:${userId}:${term.id}:${of.id}`);
   const [count, setCount] = useState(0);
-  const [releasing, setReleasing] = useState(false);
+  /** The cards that were ready when the head opened the form to give them out, by their ids. */
+  const [offered, setOffered] = useState<ReadonlySet<string> | null>(null);
   const [refused, setRefused] = useState<Refused<Row>[]>([]);
   const sheet = useRef<HTMLElement>(null);
   const outdated = rows.filter(({ card }) => card.isOutdated);
@@ -115,11 +116,19 @@ export function Remarks({ term, of, rows, head, held }: {
     />
   );
 
-  if (releasing && ready.length > 0 && waiting === 0 && !save.isPending) {
+  // Only those, however many are made ready meanwhile: nobody has said yes to the others.
+  const offer = rows.filter(({ card }) => offered?.has(card.id));
+  if (offer.length > 0) {
     return (
       <>
         {refusals}
-        <Release rows={ready} outdated={outdated} onRefused={setRefused} onClose={() => setReleasing(false)} />
+        <Release
+          rows={offer}
+          outdated={outdated}
+          changed={held || waiting > 0 || offer.some(({ card }) => card.isOutdated)}
+          onRefused={setRefused}
+          onClose={() => setOffered(null)}
+        />
       </>
     );
   }
@@ -229,7 +238,7 @@ export function Remarks({ term, of, rows, head, held }: {
                   variant="plain"
                   onClick={() => {
                     setRefused([]);
-                    setReleasing(true);
+                    setOffered(new Set(ready.map(({ card }) => card.id)));
                   }}
                 >
                   Let the parents see them

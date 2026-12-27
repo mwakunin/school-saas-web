@@ -13,7 +13,7 @@ import { finishedSince, resultsIn } from "@/lib/results";
 import type { SchoolClass, Term } from "@/lib/school";
 
 import { FormCard } from "../form-card";
-import { Waiting } from "../page-states";
+import { SaveProblem, Waiting } from "../page-states";
 import { Refusals } from "../refusals";
 import { TextLink } from "../text-link";
 import { Alert } from "../ui/alert";
@@ -23,8 +23,17 @@ import type { Row } from "./card-list";
 /** A pupil, and the card to make again if there is one. */
 type Todo = { pupil: OnRoll; card?: Row["card"] };
 
+const UNSURE = "Some may be made.";
+
 /** Turns the results into report cards, for whoever has none yet and whoever's has changed since. */
-export function MakeCards({ term, of, without, outdated }: { term: Term; of: SchoolClass; without: OnRoll[]; outdated: Row[] }) {
+export function MakeCards({ term, of, without, outdated, held }: {
+  term: Term;
+  of: SchoolClass;
+  without: OnRoll[];
+  outdated: Row[];
+  /** None can be made for now. What came of the last try stays to be read. */
+  held: boolean;
+}) {
   const changed = useCardsChanged();
   const results = useQuery(resultsIn(term.id, { streamId: of.id }));
   const assessments = useQuery(assessmentsOf(term.id, of.id));
@@ -45,6 +54,16 @@ export function MakeCards({ term, of, without, outdated }: { term: Term; of: Sch
     onSettled: changed,
   });
 
+  const refusals = <Refusals of={refused} undone={["report card was not made", "report cards were not made"]} nameOf={({ pupil }) => fullName(pupil)} hrefOf={({ pupil }) => `/pupils/${pupil.studentId}/results`} />;
+
+  if (held && !make.isPending) {
+    return (
+      <>
+        {refusals}
+        <SaveProblem error={make.error} unsure={UNSURE} />
+      </>
+    );
+  }
   if (!results.data || !assessments.data || !all.data)
     return <Waiting query={!results.data ? results : !assessments.data ? assessments : all} />;
 
@@ -77,7 +96,7 @@ export function MakeCards({ term, of, without, outdated }: { term: Term; of: Sch
 
   return (
     <>
-      <Refusals of={refused} undone={["report card was not made", "report cards were not made"]} nameOf={({ pupil }) => fullName(pupil)} hrefOf={({ pupil }) => `/pupils/${pupil.studentId}/results`} />
+      {refusals}
       {none.length > 0 && <p>{`No results, so no report card: ${none.map(fullName).join(", ")}.`}</p>}
       {gone.length > 0 && <p>{`No results any more, so nothing to make it from again: ${gone.map(({ pupil }) => fullName(pupil)).join(", ")}.`}</p>}
       {ready.length > 0 && (open
@@ -88,7 +107,7 @@ export function MakeCards({ term, of, without, outdated }: { term: Term; of: Sch
               doing={`Making ${Math.min(count + 1, ready.length)} of ${ready.length}…`}
               pending={make.isPending}
               error={make.error}
-              unsure="Some may be made. Press again for the rest."
+              unsure={`${UNSURE} Press again for the rest.`}
               onSubmit={() => {
                 setCount(0);
                 setRefused([]);

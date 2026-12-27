@@ -52,7 +52,7 @@ export function Waiting({ query }: { query: Asked }) {
 
 /** Over figures that are on the page but could not be brought up to date. Give it all that the page is made from. */
 export function Stale({ query }: { query: Asked | Asked[] }) {
-  const failed = [query].flat().filter(one => one.data && one.error);
+  const failed = [query].flat().filter(one => one.data !== undefined && one.error);
   if (failed.length === 0)
     return null;
   return (

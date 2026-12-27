@@ -94,7 +94,7 @@ function Edit({ school }: { school: Details }) {
             <TextField label="Email" type="email" value={email} onChange={e => type({ email: e.target.value })} problem={tried && emailProblem} />
             <Tick
               label="Show each pupil’s position in class"
-              hint="On report cards the parents do not have yet, and on the parents’ own pages. Without it, no position is worked out for anybody to see."
+              hint="On the parents’ own pages, and on report cards that are made, or made again, after you save this. Without it, no position is worked out for anybody to see."
               checked={showsPositions}
               onChange={e => type({ showsPositions: e.target.checked })}
             />

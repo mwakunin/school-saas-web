@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { changesTo, daysOpen, daysProblem, openFor, openProblem, type ReportCard, stillTyped } from "@/lib/report-cards";
-import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
+import { comeBackLater, fakeApi, Leavable, show, spoken } from "@/test/fake-api";
 import { schoolAnswers, signedIn, stream, term } from "@/test/school";
 import { went } from "@/test/setup";
 
@@ -53,6 +53,7 @@ const base = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -224,6 +225,65 @@ it("makes and gives out nothing while results are missing", async () => {
   expect(await screen.findByRole("button", { name: "Make 1 report card again" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Let the parents see them" })).toBeTruthy();
   expect(screen.queryByText(/are missing/)).toBeNull();
+});
+
+it("says what came of making the cards although marking is opened again meanwhile", async () => {
+  let resultsClearedAt: string | null = null;
+  fakeApi({
+    ...base,
+    "GET /terms": () => list([term(1, { resultsClearedAt })]),
+    "POST /report-cards/finalise": ({ body }) => {
+      if ((body as { enrollmentId: string }).enrollmentId === "e-b")
+        return "nothing";
+      resultsClearedAt = "2026-03-22T08:00:00Z";
+      return { status: 422, body: { message: "Some results are missing" } };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.click(await screen.findByRole("button", { name: "Make 2 report cards" }));
+  await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
+  expect(await screen.findByText(/Work them out again under/)).toBeTruthy();
+  expect(screen.getByText(/Amina Hassan/).closest("li")?.textContent).toBe("Amina Hassan: Some results are missing");
+  expect(screen.getByText(/Some may be made\.$/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Make/ })).toBeNull();
+});
+
+it("gives out only what the head was shown, and asks afresh once any of it has changed", async () => {
+  let resultsClearedAt: string | null = null;
+  let cards = [card("a"), card("b"), card("c", { isOutdated: true })];
+  fakeApi({ ...base, "GET /terms": () => list([term(1, { resultsClearedAt })]), "GET /report-cards": () => list(cards) });
+  const { user } = show(<ReportCards />);
+  const ticks = () => screen.getAllByRole<HTMLInputElement>("checkbox").map(one => `${one.labels![0]!.textContent} ${one.checked}`);
+  await user.click(await screen.findByRole("button", { name: "Let the parents see them" }));
+  await user.click(screen.getByRole("checkbox", { name: "Brian Otieno" }));
+
+  // Another head makes the third again.
+  cards = cards.map(one => ({ ...one, isOutdated: false }));
+  comeBackLater(60_000);
+  await waitFor(() => expect(screen.queryByText(/Not until they are made again/)).toBeNull());
+  expect(ticks()).toEqual(["Amina Hassan true", "Brian Otieno false"]);
+
+  // Then marking is opened again, and the results are worked out.
+  resultsClearedAt = "2026-03-22T08:00:00Z";
+  comeBackLater(60_000);
+  expect(await screen.findByText(/changed while this was open/)).toBeTruthy();
+  resultsClearedAt = null;
+  comeBackLater(60_000);
+  await waitFor(() => expect(screen.queryByText(/some results of Term 1, 2026 are missing/)).toBeNull());
+  expect(screen.queryByRole("button", { name: /^Give the parents/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Go back" }));
+  await user.click(screen.getByRole("button", { name: "Let the parents see them" }));
+  expect(ticks()).toEqual(["Amina Hassan true", "Brian Otieno true", "Chebet Rono true"]);
+});
+
+it("says when it could not ask whether results are missing", async () => {
+  let down = false;
+  fakeApi({ ...base, "GET /terms": () => down ? { status: 500, body: {} } : list([term(1)]), "GET /report-cards": list([card("a")]) });
+  show(<ReportCards />);
+  await screen.findByLabelText("Head’s comment, Amina Hassan");
+  down = true;
+  comeBackLater(60_000);
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
 });
 
 it("asks again for the cards on coming back from working out the results", async () => {
