@@ -1,13 +1,14 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import { Providers } from "@/app/providers";
 import type { Parent } from "@/lib/register";
 import { fakeApi, show } from "@/test/fake-api";
 
 import ParentRecord from "./[id]/page";
 import ParentsList from "./page";
 
-vi.mock("next/navigation", () => ({ useParams: () => ({ id: "mum" }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ id: "mum" }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 
 const mum: Parent = {
   id: "mum",
@@ -31,6 +32,17 @@ it("finds somebody by a number as easily as by a name", async () => {
   await user.clear(screen.getByLabelText("Find"));
   await user.type(screen.getByLabelText("Find"), "halima{Enter}");
   await waitFor(() => expect(calls.at(-1)?.query).toEqual({ q: "halima" }));
+});
+
+it("empties the search box when the link in the header lets go of the search", async () => {
+  window.history.replaceState(null, "", "/parents?who=halima");
+  const calls = fakeApi({ "GET /guardians": { status: 200, body: [mum] } });
+  const { rerender } = show(<ParentsList />);
+  expect((await screen.findByLabelText<HTMLInputElement>("Find")).value).toBe("halima");
+  window.history.replaceState(null, "", "/parents");
+  rerender(<Providers><ParentsList /></Providers>);
+  expect(screen.getByLabelText<HTMLInputElement>("Find").value).toBe("");
+  await waitFor(() => expect(calls.at(-1)?.query).toEqual({}));
 });
 
 it("changes a number, and takes off the record what was emptied", async () => {

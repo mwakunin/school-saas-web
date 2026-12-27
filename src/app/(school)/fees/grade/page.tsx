@@ -69,6 +69,8 @@ export default function GradeFees() {
   }
 
   const items = sheet?.items ?? [];
+  /** One at a time: a form closes when it is saved, and must not take another with it. */
+  const saving = save.isPending || remove.isPending;
   const show = (id: string | null) => {
     save.reset();
     remove.reset();
@@ -98,7 +100,7 @@ export default function GradeFees() {
                       title={`Correct ${item.name}`}
                       fee={item}
                       action="Save"
-                      pending={save.isPending || remove.isPending}
+                      pending={saving}
                       error={save.error ?? remove.error}
                       onSubmit={fee => save.mutate({ id: item.id, fee })}
                       onRemove={() => remove.mutate(item.id)}
@@ -113,7 +115,7 @@ export default function GradeFees() {
                       </span>
                       <span className="flex items-baseline gap-4">
                         <span className="font-semibold">{kes(item.amountCents)}</span>
-                        <LinkButton onClick={() => show(item.id)}>
+                        <LinkButton disabled={saving} onClick={() => show(item.id)}>
                           Change
                           <span className="sr-only">{` ${item.name}`}</span>
                         </LinkButton>
@@ -130,14 +132,14 @@ export default function GradeFees() {
             <FeeForm
               title="Add a fee"
               action="Add it"
-              pending={save.isPending}
+              pending={saving}
               error={save.error}
               unsure="Look at the list above first. If the fee is there, it was added."
               onSubmit={fee => save.mutate({ id: null, fee })}
               onCancel={() => show(null)}
             />
           )
-        : <Button onClick={() => show("new")}>Add a fee</Button>}
+        : <Button disabled={saving} onClick={() => show("new")}>Add a fee</Button>}
     </>
   );
 }

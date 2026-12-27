@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 
-import { type Account, type Bill, termName } from "@/lib/account";
+import { type Account, type Bill, CORRECTING, termName } from "@/lib/account";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { onDay, today } from "@/lib/dates";
@@ -20,8 +20,11 @@ export function Bills({ student, invoices }: { student: Account["student"]; invo
   const client = useQueryClient();
   const [open, setOpen] = useState<{ id: string; what: "change" | "cancel" } | null>(null);
   const close = () => setOpen(null);
+  /** One at a time: the form that is being saved closes when it is, and must not take another with it. */
+  const saving = useIsMutating({ mutationKey: CORRECTING }) > 0;
 
   const cancel = useMutation({
+    mutationKey: CORRECTING,
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       answer(api.POST("/invoices/{id}/void", { params: { path: { id } }, body: { reason } })),
     onSuccess: close,
@@ -66,9 +69,10 @@ export function Bills({ student, invoices }: { student: Account["student"]; invo
                             </ul>
                             {!bill.voidedAt && (
                               <div className="flex flex-wrap gap-2 py-3">
-                                <Button variant="plain" onClick={() => setOpen({ id: bill.id, what: "change" })}>Change this bill</Button>
+                                <Button variant="plain" disabled={saving} onClick={() => setOpen({ id: bill.id, what: "change" })}>Change this bill</Button>
                                 <Button
                                   variant="undo"
+                                  disabled={saving}
                                   onClick={() => {
                                     cancel.reset();
                                     setOpen({ id: bill.id, what: "cancel" });
