@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-import { type Bill, type Payment, termName } from "@/lib/account";
+import { type Bill, CORRECTING, type Payment, termName } from "@/lib/account";
 import { answer, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { centsTyped, kes, shillings } from "@/lib/money";
@@ -41,6 +41,7 @@ export function PlacePayment({ payment, bills, onDone }: { payment: Payment; bil
   const ready = sum > 0 && !over && parts.every(part => !part.problem);
 
   const place = useMutation({
+    mutationKey: CORRECTING,
     mutationFn: () => answer(api.POST("/payments/{id}/allocations", {
       params: { path: { id: payment.id } },
       body: {
@@ -52,7 +53,9 @@ export function PlacePayment({ payment, bills, onDone }: { payment: Payment; bil
       onDone();
     },
     // It may have been saved, and saving it again would put twice as much there.
-    onError: error => error instanceof NoAnswer && client.invalidateQueries({ queryKey: MONEY }),
+    // Refused, somebody else has used the credit or paid the bill, and what is
+    // left is shown again beside what was typed.
+    onError: () => client.invalidateQueries({ queryKey: MONEY }),
   });
 
   const submit = (event: FormEvent) => {

@@ -62,12 +62,13 @@ it("says why it was refused, and leaves the payment where it is", async () => {
   expect(onDone).not.toHaveBeenCalled();
 });
 
-it("says what happened when somebody else matched it first", async () => {
+it("says whose account it is on when somebody else matched it first", async () => {
   let taken = false;
+  const matched = { ...paid("ADM 118"), status: "allocated", matchedTo: { studentId: "elijah", name: "Elijah Kirui", admissionNumber: "2024/017" } };
   fakeApi({
-    "GET /mpesa/transactions": () => ({ status: 200, body: {
-      transactions: taken ? [] : [paid("ADM 118", [faith])],
-      total: taken ? 0 : 1,
+    "GET /mpesa/transactions": ({ query }) => ({ status: 200, body: {
+      transactions: !taken ? [paid("ADM 118", [faith])] : query.status === "unmatched" ? [] : [matched],
+      total: 1,
       unmatchedCount: taken ? 0 : 1,
       unmatchedCents: taken ? 0 : 480_000,
     } }),
@@ -80,8 +81,31 @@ it("says what happened when somebody else matched it first", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Match to Faith" }));
 
-  await screen.findByText(/is not waiting any more/);
+  await screen.findByText(/is not waiting any more: it is on Elijah Kirui's account/);
+  expect(screen.getByRole("link", { name: "Open the account" }).getAttribute("href")).toBe("/pupils/elijah");
   expect(screen.queryByRole("button", { name: "Match to Faith" })).toBeNull();
+});
+
+it("does not call a payment settled because a search hides it", async () => {
+  let answer!: () => void;
+  const calls = fakeApi({
+    "GET /mpesa/transactions": ({ query }) => {
+      const found = query.q === "otieno" ? [] : [paid("ADM 118", [faith])];
+      return { status: 200, body: { transactions: found, total: found.length, unmatchedCount: 1, unmatchedCents: 480_000 } };
+    },
+    "POST /mpesa/transactions/tx-1/allocate": () => new Promise((resolve) => {
+      answer = () => resolve("nothing");
+    }),
+  });
+  const { user } = show(<Mpesa />);
+
+  await user.click(await screen.findByRole("button", { name: "Match to Faith" }));
+  await user.type(screen.getByLabelText("Search these payments"), "otieno");
+  await screen.findByText("None of these matches “otieno”.");
+  answer();
+  await waitFor(() => expect(calls.some(call => call.query.q === "SJ461CB76")).toBe(true));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(screen.queryByText(/is not waiting any more/)).toBeNull();
 });
 
 it("does not say it is unmatched when the match got no answer", async () => {

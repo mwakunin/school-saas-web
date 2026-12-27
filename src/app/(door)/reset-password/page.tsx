@@ -7,7 +7,7 @@ import { type FormEvent, Suspense, useState } from "react";
 import { DoorPage } from "@/components/door-page";
 import { NewPassword, passwordProblem } from "@/components/new-password";
 import { Button, ButtonLink, Notice, Problem, TextLink } from "@/components/ui";
-import { Refusal } from "@/lib/api/answer";
+import { NoAnswer, Refusal } from "@/lib/api/answer";
 import { resetPassword } from "@/lib/api/auth";
 import { toFirstProblem } from "@/lib/first-problem";
 
@@ -57,7 +57,14 @@ function ResetForm() {
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       <NewPassword value={password} onChange={setPassword} checked={checked} />
-      <Problem error={reset.error} />
+      {reset.error instanceof NoAnswer
+        ? (
+            <Notice tone="problem" role="alert">
+              There was no answer, so your password may or may not be changed. <TextLink href="/sign-in">Try signing in</TextLink> with
+              the new one. If that does not work, come back to this link.
+            </Notice>
+          )
+        : <Problem error={reset.error} />}
       <Button type="submit" busy={reset.isPending && "Changing it…"}>Change my password</Button>
     </form>
   );

@@ -14,6 +14,9 @@ export interface Picked {
   admissionNumber: string;
 }
 
+/** How many fit under the field without burying what comes after them. */
+const SHOWN = 8;
+
 /** Finds a pupil by typing, and hands back the one pressed. */
 export function PupilPicker({ label, action, busy, onPick }: {
   label: string;
@@ -32,6 +35,9 @@ export function PupilPicker({ label, action, busy, onPick }: {
 
   const found = useQuery({ ...pupilsMatching(asked), placeholderData: keepPreviousData });
   const students = asked.length >= 2 ? found.data?.students : undefined;
+  // The last answer stays up until the next one comes, but it is not about what is typed now.
+  const settled = !found.isPlaceholderData;
+  const total = found.data?.total ?? 0;
 
   return (
     <div className="space-y-2">
@@ -45,12 +51,12 @@ export function PupilPicker({ label, action, busy, onPick }: {
       />
       <Problem error={asked.length >= 2 ? found.error : null} />
       <p role="status" className="sr-only">
-        {students && (students.length === 0 ? "No pupil found" : `${students.length} found`)}
+        {students && settled && (total === 0 ? "No pupil found" : `${total} found`)}
       </p>
-      {students?.length === 0 && <p>{`No pupil matches “${asked}”.`}</p>}
+      {settled && students?.length === 0 && <p>{`No pupil matches “${asked}”.`}</p>}
       {students && students.length > 0 && (
         <ul className="divide-y divide-rule border border-rule bg-white">
-          {students.slice(0, 8).map((student) => {
+          {students.slice(0, SHOWN).map((student) => {
             const name = `${student.givenName} ${student.familyName}`;
             return (
               <li key={student.id}>
@@ -71,6 +77,9 @@ export function PupilPicker({ label, action, busy, onPick }: {
             );
           })}
         </ul>
+      )}
+      {students && settled && total > SHOWN && (
+        <p>{`These are the first ${SHOWN} of ${total}. Type more of the name, or the admission number, to find the others.`}</p>
       )}
     </div>
   );

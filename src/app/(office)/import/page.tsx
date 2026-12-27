@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useState } from "react";
 
 import { Button, Field, FIELD, Notice, PageTitle, Problem, TD, TextLink, TH } from "@/components/ui";
-import { answer, NoAnswer } from "@/lib/api/answer";
+import { answer, NoAnswer, Refusal } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
 import { counted } from "@/lib/counted";
@@ -24,9 +24,10 @@ export default function AddPupils() {
   });
   const load = useMutation({
     mutationFn: (csv: string) => answer(api.POST("/students/import", { body: { csv, dryRun: false } })),
-    onSuccess: () => client.invalidateQueries(),
     // Looking again settles it: pupils that were loaded are now on the register, and say so.
-    onError: (error, csv) => error instanceof NoAnswer && check.mutate(csv),
+    onError: (error, csv) => (error instanceof NoAnswer || outOfDate(error)) && check.mutate(csv),
+    // After no answer too, since the pupils may be there.
+    onSettled: () => void client.invalidateQueries(),
   });
 
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -34,10 +35,13 @@ export default function AddPupils() {
     const chosen = input.files?.[0];
     if (!chosen)
       return;
+    // The sheet before goes first, so that it cannot be loaded while this one is read.
+    load.reset();
+    check.reset();
+    setFile(null);
     const csv = sheetText(await chosen.arrayBuffer());
     // So the same file, corrected and saved, can be chosen again.
     input.value = "";
-    load.reset();
     setFile({ name: chosen.name, csv });
     check.mutate(csv);
   };
@@ -79,10 +83,17 @@ export default function AddPupils() {
         ? (
             <Notice tone="problem" role="alert">
               There was no answer, so the pupils may or may not be loaded. Checking the sheet again tells you which: if it
-              says they are already on the register, the sheet was loaded, and there is nothing to correct.
+              says all of them are already on the register, the sheet was loaded, and there is nothing to correct. If it
+              says so of only some, somebody else added those, and the sheet was not loaded.
             </Notice>
           )
-        : <Problem error={load.error} />}
+        : outOfDate(load.error)
+          ? (
+              <Notice tone="problem" role="alert">
+                Nothing was loaded, because the register changed after this sheet was checked. It has been checked again.
+              </Notice>
+            )
+          : <Problem error={load.error} />}
       <Problem error={check.error} />
       {check.error && file && <Button look="plain" onClick={() => check.mutate(file.csv)}>Check it again</Button>}
 
@@ -130,6 +141,9 @@ export default function AddPupils() {
     </>
   );
 }
+
+/** The sheet was fine when it was checked and is refused now, so somebody changed the register in between. */
+const outOfDate = (error: unknown) => error instanceof Refusal && (error.status === 409 || error.status === 422);
 
 function Classes({ classes }: { classes: Result["classes"] }) {
   return (

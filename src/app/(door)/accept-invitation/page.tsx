@@ -7,7 +7,7 @@ import { type FormEvent, Suspense, useState } from "react";
 import { DoorPage } from "@/components/door-page";
 import { NewPassword, passwordProblem } from "@/components/new-password";
 import { Button, ButtonLink, Notice, Problem } from "@/components/ui";
-import { answer, Refusal } from "@/lib/api/answer";
+import { answer, NoAnswer, Refusal } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { toFirstProblem } from "@/lib/first-problem";
 
@@ -73,7 +73,13 @@ function AcceptForm() {
             </>
           )
         : <p>Accept, and you can sign in to the school&rsquo;s system.</p>}
-      {!needsPassword && <Problem error={accept.error} />}
+      {accept.error instanceof NoAnswer
+        ? (
+            <Notice tone="problem" role="alert">
+              There was no answer, so you may or may not have joined. Press again: if you have, it says so.
+            </Notice>
+          )
+        : !needsPassword && <Problem error={accept.error} />}
       <Button type="submit" busy={accept.isPending && "Joining…"}>{isNew ? "Make my account and join" : "Accept"}</Button>
     </form>
   );
