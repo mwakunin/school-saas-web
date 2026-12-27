@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { useMe } from "@/lib/me";
+import { phone } from "@/lib/phone";
 import { placeAt, type Role, sectionsFor } from "@/lib/places";
 import { queueSize } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,7 @@ export function Header() {
           <p className="min-w-0 flex-1 basis-32 text-lg font-bold">{me.data?.school.name}</p>
           {roles.some(role => role !== "guardian") && <FindPupil />}
           <p className="flex items-center gap-3">
-            <span className="hidden md:inline">{me.data?.name}</span>
+            <span className="hidden md:inline">{me.data && phone(me.data.name)}</span>
             <SignOut onCover />
           </p>
         </div>

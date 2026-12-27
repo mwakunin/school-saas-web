@@ -73,7 +73,7 @@ it("puts a year's terms side by side, with the report cards made in it", async (
   const made = within(screen.getByRole("region", { name: "Report card, Term 1, 2026" }));
   expect(made.getByText(/With the parents since 5 Apr 2026/)).toBeTruthy();
   expect(made.getByRole("link", { name: "Print it" }).getAttribute("href")).toBe("/api/report-cards/card/pdf");
-  expect(made.getByText("1.1 Drawing: exceeding expectation")).toBeTruthy();
+  expect(made.getAllByRole("row").slice(2).map(row => row.textContent)).toEqual(["ArtMEMeeting expectation", "1.1 DrawingEEExceeding expectation"]);
   expect(made.getByText("Present 58 of 62 days.")).toBeTruthy();
   expect(made.getByText("Reads well.")).toBeTruthy();
   expect(made.queryByText("Head")).toBeNull();

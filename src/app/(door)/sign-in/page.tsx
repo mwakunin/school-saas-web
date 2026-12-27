@@ -32,6 +32,7 @@ function SignInForm() {
   const router = useRouter();
   const client = useQueryClient();
   const next = nextPage(useSearchParams().get("next"));
+  const byPhone = next === "/" ? "/sign-in/phone" : `/sign-in/phone?next=${encodeURIComponent(next)}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -65,6 +66,10 @@ function SignInForm() {
       <Problem error={enter.error} />
       <Button type="submit" className="w-full" busy={(enter.isPending || enter.isSuccess) && "Signing in…"}>Sign in</Button>
       <p><TextLink href="/forgot-password">I have forgotten my password</TextLink></p>
+      <p>
+        {"Are you a parent? "}
+        <TextLink href={byPhone}>Sign in with your phone number</TextLink>
+      </p>
     </form>
   );
 }

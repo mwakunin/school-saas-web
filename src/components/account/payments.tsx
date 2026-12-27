@@ -3,7 +3,7 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type Bill, CORRECTING, METHOD, type Payment, termName } from "@/lib/account";
+import { type Bill, CORRECTING, howPaid, type Payment, termName } from "@/lib/account";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { onDay } from "@/lib/dates";
@@ -75,7 +75,7 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                 <div>
                   <p>
                     <strong className={payment.reversedAt ? "font-semibold text-muted-foreground line-through" : "text-lg"}>{kes(payment.amountCents)}</strong>
-                    {` by ${METHOD[payment.method].replace(/^[BC]/, letter => letter.toLowerCase())} on ${onDay(payment.receivedAt)}`}
+                    {howPaid(payment)}
                     {payment.reference && <span className="text-muted-foreground">{`, ref ${payment.reference}`}</span>}
                   </p>
                   {payment.reversedAt && (
