@@ -50,7 +50,8 @@ export function Release({ rows, onDone, onCancel }: { rows: Row[]; onDone: (refu
       {tried => (
         <>
           <p>
-            Parents who use their pages see them at once, and nobody can write on them any more. This cannot be taken back.
+            Parents who use their pages see the cards at once, and nobody can write on them any more. From then on a card
+            prints with the code that shows it is genuine. This cannot be taken back.
           </p>
           {missing("No comment from the class teacher", ({ card }) => !card.classTeacherComment)}
           {missing("No comment from the head", ({ card }) => !card.headComment)}
