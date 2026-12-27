@@ -1,10 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { useIsMutating, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { phone } from "@/lib/phone";
-import { type Pupil, type PupilParent, useRegisterChanged } from "@/lib/register";
+import { CHANGING_PARENTS, type Pupil, type PupilParent, useRegisterChanged } from "@/lib/register";
 
 import { FormCard } from "../form-card";
 import { LinkButton, PlainLink, TextLink } from "../text-link";
@@ -18,6 +18,8 @@ export function Parents({ pupil, office }: { pupil: Pupil; office: boolean }) {
   const [open, setOpen] = useState<"add" | { change?: string; remove?: string } | null>(null);
   const close = () => setOpen(null);
   const doing = typeof open === "object" ? open : null;
+  /** One at a time: the form that is being saved closes when it is, and must not take another with it. */
+  const saving = useIsMutating({ mutationKey: CHANGING_PARENTS }) > 0;
 
   return (
     <section aria-labelledby="parents" className="space-y-3">
@@ -55,11 +57,11 @@ export function Parents({ pupil, office }: { pupil: Pupil; office: boolean }) {
                             </div>
                             {office && (
                               <span className="flex gap-5">
-                                <LinkButton onClick={() => setOpen({ change: parent.id })}>
+                                <LinkButton disabled={saving} onClick={() => setOpen({ change: parent.id })}>
                                   Change
                                   <span className="sr-only">{` what ${parent.name} does`}</span>
                                 </LinkButton>
-                                <LinkButton className="text-owed hover:text-owed" onClick={() => setOpen({ remove: parent.id })}>
+                                <LinkButton disabled={saving} className="text-owed hover:text-owed" onClick={() => setOpen({ remove: parent.id })}>
                                   Remove
                                   <span className="sr-only">{` ${parent.name}`}</span>
                                 </LinkButton>
@@ -73,7 +75,7 @@ export function Parents({ pupil, office }: { pupil: Pupil; office: boolean }) {
           )}
       {office && (open === "add"
         ? <AddParent pupil={pupil} onDone={close} />
-        : <Button variant="plain" onClick={() => setOpen("add")}>Add a parent or guardian</Button>)}
+        : <Button variant="plain" disabled={saving} onClick={() => setOpen("add")}>Add a parent or guardian</Button>)}
     </section>
   );
 }
@@ -89,6 +91,7 @@ function ChangeLink({ pupil, parent, onDone }: { pupil: Pupil; parent: PupilPare
   const changed = useRegisterChanged();
   const [link, setLink] = useState<Link>({ ...parent, relationship: parent.relationship ?? "" });
   const save = useMutation({
+    mutationKey: CHANGING_PARENTS,
     mutationFn: ({ relationship, isPrimary, receivesInvoices, canCollect }: Link) => answer(api.PATCH("/students/{studentId}/guardians/{guardianId}", {
       params: { path: { studentId: pupil.id, guardianId: parent.id } },
       body: linkToSend({ relationship, isPrimary, receivesInvoices, canCollect }),
@@ -111,6 +114,7 @@ function ChangeLink({ pupil, parent, onDone }: { pupil: Pupil; parent: PupilPare
 function Remove({ pupil, parent, onDone }: { pupil: Pupil; parent: PupilParent; onDone: () => void }) {
   const changed = useRegisterChanged();
   const remove = useMutation({
+    mutationKey: CHANGING_PARENTS,
     mutationFn: () => answer(api.DELETE("/students/{studentId}/guardians/{guardianId}", {
       params: { path: { studentId: pupil.id, guardianId: parent.id } },
     })),

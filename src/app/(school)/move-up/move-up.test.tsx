@@ -56,3 +56,61 @@ it("says what is missing when next year has no class to go into", async () => {
   await user.selectOptions(await screen.findByLabelText("Which class"), "4b");
   expect(await screen.findByText(/Ask the head to add the year/)).toBeTruthy();
 });
+
+it("says who was moved and who was refused when it stops half way", async () => {
+  let pupils = here;
+  fakeApi({
+    ...signedIn("bursar"),
+    ...twoYears,
+    "GET /students": () => ({ status: 200, body: { students: pupils, total: pupils.length } }),
+    "POST /students/a/enrollments": () => {
+      pupils = here.slice(1);
+      return { status: 201 };
+    },
+    "POST /students/b/enrollments": { status: 409, body: { message: "These dates overlap an existing enrollment" } },
+    "POST /students/c/enrollments": "nothing",
+  });
+  const { user } = show(<MoveUp />);
+  await user.selectOptions(await screen.findByLabelText("Which class"), "4b");
+  await user.click(await screen.findByRole("button", { name: "Move 3 pupils" }));
+
+  expect((await screen.findByRole("status")).textContent).toBe("1 pupil moved into Grade 5 Blue, 2027.");
+  const said = screen.getAllByRole("alert").map(alert => alert.textContent);
+  expect(said[0]).toContain("Baraka Hassan: These dates overlap");
+  expect(said[1]).toContain("The last pupil it tried may be done already.");
+  expect(await screen.findByRole("button", { name: "Move 2 pupils" })).toBeTruthy();
+});
+
+it("says when the list of who is left could not be brought up to date", async () => {
+  let asked = 0;
+  fakeApi({
+    ...signedIn("bursar"),
+    ...twoYears,
+    "GET /students": () => asked++ === 0 ? inBlue : { status: 500, body: { message: "Down" } },
+    "POST /students/a/enrollments": { status: 201 },
+    "POST /students/b/enrollments": { status: 201 },
+    "POST /students/c/enrollments": "nothing",
+  });
+  const { user } = show(<MoveUp />);
+  await user.selectOptions(await screen.findByLabelText("Which class"), "4b");
+  await user.click(await screen.findByRole("button", { name: "Move 3 pupils" }));
+  expect(await screen.findByText(/could not be refreshed, and may be out of date/)).toBeTruthy();
+});
+
+it("keeps the class and the day as they were sent while it moves them", async () => {
+  let answer!: () => void;
+  fakeApi({
+    ...signedIn("bursar"),
+    ...twoYears,
+    "GET /students": { status: 200, body: { students: here.slice(0, 1), total: 1 } },
+    "POST /students/a/enrollments": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 201 });
+    }),
+  });
+  const { user } = show(<MoveUp />);
+  await user.selectOptions(await screen.findByLabelText("Which class"), "4b");
+  await user.click(await screen.findByRole("button", { name: "Move 1 pupil" }));
+  await user.selectOptions(screen.getByLabelText("Into"), "5g");
+  answer();
+  expect((await screen.findByRole("status")).textContent).toBe("1 pupil moved into Grade 5 Blue, 2027.");
+});

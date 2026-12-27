@@ -14,13 +14,16 @@ export function nextClasses(from: SchoolClass, classes: SchoolClass[]): SchoolCl
     .toSorted((a, b) => a.year - b.year || Number(b.stream === from.stream) - Number(a.stream === from.stream) || a.stream.localeCompare(b.stream));
 }
 
-/** Moves pupils one at a time. Whoever was moved has left the class, so after a lost connection only the rest are in it. */
-export function moveUp({ pupils, goal, on, onMoved }: {
+/**
+ * Moves pupils one at a time. Whoever was moved has left the class, so after a
+ * lost connection only the rest are in it.
+ */
+export function moveUp({ pupils, goal, on, onEach }: {
   pupils: Listed[];
   goal: Goal;
   /** The first day in the new class, or the last day here. */
   on: string;
-  onMoved: (count: number) => void;
+  onEach: (count: number, left: Refused<Listed>[]) => void;
 }): Promise<Refused<Listed>[]> {
   return oneByOne(pupils, (pupil) => {
     const params = { path: { id: pupil.id } };
@@ -28,5 +31,5 @@ export function moveUp({ pupils, goal, on, onMoved }: {
     return "into" in goal
       ? answer(api.POST("/students/{id}/enrollments", { params, body: { streamId: goal.into, boardingStatus, startedOn: on } }))
       : answer(api.POST("/students/{id}/exit", { params, body: { status: "graduated", exitedOn: on } }));
-  }, onMoved);
+  }, onEach);
 }
