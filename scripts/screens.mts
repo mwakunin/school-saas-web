@@ -29,7 +29,8 @@ const SIZES = [
   { name: "phone", width: 360, height: 740 },
 ];
 
-type Person = "head" | "bursar" | "teacher" | "parent";
+/** Whose window a page is opened in. The head has a second one, where nothing typed in the first is waiting. */
+type Person = "head" | "head-again" | "bursar" | "teacher" | "parent";
 
 interface Screen {
   name: string;
@@ -165,7 +166,7 @@ const SCREENS: Screen[] = [
     ready: /Out of/,
     then: async (page) => {
       await page.getByLabel("Class").selectOption({ label: "Grade 4 Blue" });
-      await page.getByText("Being marked").waitFor();
+      await page.getByRole("heading", { name: "Being marked" }).waitFor();
       await open(page, page.locator("tbody a").first(), /pupils marked/);
       const boxes = page.getByRole("textbox", { name: /mark out of/ });
       await boxes.nth(0).fill("610");
@@ -192,6 +193,63 @@ const SCREENS: Screen[] = [
     then: async (page) => {
       await open(page, page.getByRole("region", { name: "Finished" }).locator("tbody a").first(), /pupils marked/);
       await press(/^Open it again/)(page);
+    },
+  },
+  { name: "results", path: "/results", as: "head", ready: /Class average/ },
+  { name: "results-work-out", path: "/results", as: "head", ready: /Class average/, then: press(/^Work out the results/) },
+  {
+    name: "results-grade",
+    path: "/results",
+    as: "teacher",
+    ready: /Class average/,
+    then: async (page) => {
+      await page.getByLabel("Class").selectOption({ label: "All of Grade 4, in order" });
+      await page.getByRole("table", { name: /Grade 4 in order/ }).waitFor();
+    },
+  },
+  { name: "report-cards", path: "/report-cards", as: "head", ready: /No report cards are made/, then: page => finishedCards(page, "Grade 4 Blue") },
+  { name: "report-cards-make", path: "/report-cards", as: "head", ready: /No report cards are made/, then: press(/^Make \d+/) },
+  {
+    name: "report-cards-write",
+    path: "/report-cards",
+    as: "head",
+    ready: /No report cards are made/,
+    then: async (page) => {
+      await finishedCards(page, "Grade 1 Blue");
+      await page.getByRole("textbox", { name: /^Days present/ }).nth(0).fill("70");
+      await page.getByRole("textbox", { name: /^Head’s comment/ }).nth(1).fill("A good term. Keep reading at home.");
+    },
+  },
+  {
+    name: "report-cards-release",
+    path: "/report-cards",
+    as: "head-again",
+    ready: /No report cards are made/,
+    then: async (page) => {
+      await finishedCards(page, "Grade 1 Blue");
+      await press("Let the parents see them")(page);
+    },
+  },
+  {
+    name: "report-cards-text",
+    path: "/report-cards/text",
+    as: "head",
+    ready: /See who would get it/,
+    then: async (page) => {
+      await page.getByLabel("Term").selectOption({ index: 1 });
+      await page.getByRole("button", { name: "See who would get it" }).click();
+      await page.getByRole("region", { name: "What would be sent" }).waitFor();
+    },
+  },
+  { name: "certificates", path: "/certificates", as: "head", ready: /Issued/ },
+  {
+    name: "pupil-results",
+    path: "/results",
+    as: "teacher",
+    ready: /Class average/,
+    then: async (page) => {
+      await open(page, page.locator("tbody a").first(), /With the parents since/);
+      await page.getByText("Read it here").first().click();
     },
   },
   { name: "subjects", path: "/subjects", as: "head", ready: /Kiswahili/ },
@@ -238,6 +296,13 @@ async function open(page: Page, link: ReturnType<Page["locator"]>, ready: RegExp
   await page.getByText(ready).first().waitFor();
 }
 
+/** The report cards a class has for the last term that is over. */
+async function finishedCards(page: Page, name: string) {
+  await page.getByLabel("Term").selectOption({ index: 1 });
+  await page.getByLabel("Class").selectOption({ label: name });
+  await page.getByRole("link", { name: /^Print all/ }).waitFor();
+}
+
 /** From the office's list of matches to the first pupil's record. */
 async function toRecord(page: Page) {
   await open(page, page.locator("tbody a").first(), /Payments/);
@@ -263,7 +328,7 @@ function windowOf(person: Person | "nobody" = "bursar") {
       return context;
     const entry = await context.newPage();
     await entry.goto("/sign-in");
-    await entry.getByLabel("Email").fill(`${person}@demo.school`);
+    await entry.getByLabel("Email").fill(`${person.replace("-again", "")}@demo.school`);
     await entry.getByLabel("Password").fill(PASSWORD);
     await entry.getByRole("button", { name: "Sign in" }).click();
     await entry.getByRole("button", { name: "Sign out" }).waitFor();

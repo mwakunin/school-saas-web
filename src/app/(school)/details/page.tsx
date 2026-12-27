@@ -9,16 +9,11 @@ import { PageTitle, Waiting } from "@/components/page-states";
 import { Alert } from "@/components/ui/alert";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import type { paths } from "@/lib/api/schema";
 import { ME } from "@/lib/me";
-import { SCHOOL } from "@/lib/school";
-
-type Details = paths["/school"]["get"]["responses"][200]["content"]["application/json"];
-
-const DETAILS = [...SCHOOL, "details"];
+import { SCHOOL, schoolDetails, type SchoolDetails as Details } from "@/lib/school";
 
 export default function SchoolDetails() {
-  const school = useQuery({ queryKey: DETAILS, queryFn: () => answer(api.GET("/school")) });
+  const school = useQuery(schoolDetails);
 
   return (
     <>
@@ -45,7 +40,7 @@ function Edit({ school }: { school: Details }) {
 
   const save = useMutation({
     mutationFn: () => answer(api.PATCH("/school", { body: { name, county, postalAddress, phone, email: email.trim(), showsPositions } })),
-    onSuccess: saved => client.setQueryData(DETAILS, saved),
+    onSuccess: saved => client.setQueryData(schoolDetails.queryKey, saved),
     // The school's name is at the top of every page.
     onSettled: () => Promise.all([client.invalidateQueries({ queryKey: SCHOOL }), client.invalidateQueries({ queryKey: ME })]),
   });

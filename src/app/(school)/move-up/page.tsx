@@ -4,15 +4,18 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ClassChoice } from "@/components/class-choice";
-import { TextField, Tick } from "@/components/field";
+import { TextField } from "@/components/field";
 import { FormCard } from "@/components/form-card";
 import { PageTitle, Waiting } from "@/components/page-states";
+import { Refusals } from "@/components/refusals";
 import { TextLink } from "@/components/text-link";
+import { TickList } from "@/components/tick-list";
 import { Alert } from "@/components/ui/alert";
 import { counted } from "@/lib/counted";
 import { onDay, today } from "@/lib/dates";
 import { useIsHead } from "@/lib/me";
-import { type Left, moveUp, nextClasses } from "@/lib/move-up";
+import { moveUp, nextClasses } from "@/lib/move-up";
+import type { Refused } from "@/lib/one-by-one";
 import { fullName, inClass, type Listed, useRegisterChanged } from "@/lib/register";
 import { type SchoolClass, schoolShape, type SchoolShape } from "@/lib/school";
 import { useKept } from "@/lib/use-kept";
@@ -36,7 +39,7 @@ function Choose({ shape }: { shape: SchoolShape }) {
   const [asked, setFrom] = useKept("class");
   const from = shape.classes.find(one => one.id === asked);
   const pupils = useQuery(inClass(from?.id ?? ""));
-  const [done, setDone] = useState<{ moved: number; to: string; left: Left[] } | null>(null);
+  const [done, setDone] = useState<{ moved: number; to: string; left: Refused<Listed>[] } | null>(null);
 
   return (
     <>
@@ -62,23 +65,11 @@ function Choose({ shape }: { shape: SchoolShape }) {
   );
 }
 
-function Outcome({ moved, to, left }: { moved: number; to: string; left: Left[] }) {
+function Outcome({ moved, to, left }: { moved: number; to: string; left: Refused<Listed>[] }) {
   return (
     <>
       {moved > 0 && <Alert variant="done" role="status">{`${counted(moved, "pupil", "pupils")} ${to}.`}</Alert>}
-      {left.length > 0 && (
-        <Alert variant="problem" role="alert">
-          <p>{`${counted(left.length, "pupil was", "pupils were")} not moved:`}</p>
-          <ul>
-            {left.map(({ pupil, why }) => (
-              <li key={pupil.id}>
-                <TextLink href={`/pupils/${pupil.id}/record`}>{fullName(pupil)}</TextLink>
-                {`: ${why}`}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
+      <Refusals of={left} undone={["pupil was not moved", "pupils were not moved"]} nameOf={fullName} hrefOf={pupil => `/pupils/${pupil.id}/record`} />
     </>
   );
 }
@@ -89,7 +80,7 @@ function Going({ from, pupils, shape, onDone }: {
   from: SchoolClass;
   pupils: Listed[];
   shape: SchoolShape;
-  onDone: (done: { moved: number; to: string; left: Left[] }) => void;
+  onDone: (done: { moved: number; to: string; left: Refused<Listed>[] }) => void;
 }) {
   const head = useIsHead();
   const changed = useRegisterChanged();
@@ -136,7 +127,6 @@ function Going({ from, pupils, shape, onDone }: {
   }
 
   const dayProblem = on ? null : "Choose the day.";
-  const pickProblem = going.length > 0 ? null : "Tick at least one pupil.";
 
   return (
     <FormCard
@@ -144,7 +134,7 @@ function Going({ from, pupils, shape, onDone }: {
       action={finished ? `Record that ${counted(going.length, "pupil has", "pupils have")} finished` : `Move ${counted(going.length, "pupil", "pupils")}`}
       doing={`${finished ? "Recording" : "Moving"} ${Math.min(count + 1, going.length)} of ${going.length}…`}
       pending={move.isPending}
-      ready={!dayProblem && !pickProblem}
+      ready={!dayProblem && going.length > 0}
       error={move.error}
       unsure="Some may have been moved. The list below shows who is left."
       onSubmit={() => {
@@ -171,26 +161,17 @@ function Going({ from, pupils, shape, onDone }: {
             problem={tried && dayProblem}
           />
           {!finished && on > today() && <p className="text-muted-foreground">{`They are listed in the new class from now, although it starts on ${onDay(on)}.`}</p>}
-          <fieldset disabled={move.isPending}>
-            <legend className="mb-1 font-semibold">{finished ? "Who is finishing" : "Who is going"}</legend>
-            <p className="text-base text-muted-foreground">Untick whoever is not. They stay where they are.</p>
-            {pupils.map(pupil => (
-              <Tick
-                key={pupil.id}
-                label={`${fullName(pupil)}, ${pupil.admissionNumber}`}
-                checked={!staying.has(pupil.id)}
-                onChange={(event) => {
-                  const next = new Set(staying);
-                  if (event.target.checked)
-                    next.delete(pupil.id);
-                  else
-                    next.add(pupil.id);
-                  setStaying(next);
-                }}
-              />
-            ))}
-            {tried && pickProblem && <p className="font-semibold text-owed">{pickProblem}</p>}
-          </fieldset>
+          <TickList
+            legend={finished ? "Who is finishing" : "Who is going"}
+            hint="Untick whoever is not. They stay where they are."
+            all={pupils}
+            idOf={pupil => pupil.id}
+            labelOf={pupil => `${fullName(pupil)}, ${pupil.admissionNumber}`}
+            out={staying}
+            onChange={setStaying}
+            disabled={move.isPending}
+            tried={tried}
+          />
         </>
       )}
     </FormCard>

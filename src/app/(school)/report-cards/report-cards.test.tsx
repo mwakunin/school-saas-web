@@ -1,0 +1,230 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+
+import { changesTo, daysOpen, daysProblem, openProblem, type ReportCard } from "@/lib/report-cards";
+import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
+import { schoolAnswers, signedIn, stream } from "@/test/school";
+import { went } from "@/test/setup";
+
+import ReportCards from "./page";
+import TextCards from "./text/page";
+
+const list = (body: unknown[]) => ({ status: 200, body });
+const onRoll = (id: string, givenName: string, familyName: string) =>
+  ({ enrollmentId: `e-${id}`, studentId: id, admissionNumber: `2024/${id}`, givenName, middleNames: null, familyName, startedOn: "2026-01-05", endedOn: null });
+const result = (pupil: string) =>
+  ({ id: pupil, schoolId: "s", enrollmentId: `e-${pupil}`, termId: "t1", learningAreaId: "maths", meanScore: "61.50", streamPosition: 1, gradePosition: 1, outOf: 3, overallLevel: null, levelReduction: "mode_ties_low", teacherComment: null, computedAt: "2026-03-20T08:00:00Z" });
+const assessment = (id: string, publishedAt: string | null) =>
+  ({ id, schoolId: "s", termId: "t1", learningAreaId: "maths", streamId: "4b", title: id, kind: "exam", maxScore: 100, weight: null, administeredOn: null, createdBy: null, publishedAt });
+const card = (pupil: string, over: Partial<ReportCard> = {}): ReportCard => ({
+  id: `card-${pupil}`,
+  schoolId: "s",
+  enrollmentId: `e-${pupil}`,
+  termId: "t1",
+  pdfUrl: null,
+  classTeacherComment: null,
+  headComment: null,
+  attendancePresent: null,
+  attendanceTotal: null,
+  finalisedBy: "me",
+  finalisedAt: "2026-03-21T08:00:00Z",
+  releasedAt: null,
+  snapshot: {
+    student: { id: pupil, admissionNumber: `2024/${pupil}`, name: pupil },
+    class: { streamName: "Blue", gradeLevelName: "Grade 4" },
+    term: { number: 1, startsOn: "2026-01-05", endsOn: "2026-03-28" },
+    showsPositions: true,
+    learningAreas: [{ name: "Mathematics", sequence: 1, meanScore: 61.5, overallLevel: "meeting", streamPosition: 1, gradePosition: 1, outOf: 3, competencies: [] }],
+  },
+  ...over,
+} as ReportCard);
+
+const mine = { ...stream("4b", 4, "Blue"), classTeacherId: "me" };
+const base = {
+  ...signedIn("admin"),
+  ...schoolAnswers({ streams: [mine, stream("4g", 4, "Green")] as never }),
+  "GET /streams/4b/roll": list([onRoll("a", "Amina", "Hassan"), onRoll("b", "Brian", "Otieno"), onRoll("c", "Chebet", "Rono")]),
+  "GET /report-cards": list([]),
+  "GET /term-results": list([result("a"), result("b")]),
+  "GET /assessments": list([assessment("Opener", "2026-03-19T08:00:00Z")]),
+};
+const PATCH = (pupil: string) => `PATCH /report-cards/card-${pupil}`;
+const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+
+it("reads what is typed about attendance", () => {
+  expect(daysOpen([{ attendanceTotal: 62 }, { attendanceTotal: 40 }, { attendanceTotal: 62 }, { attendanceTotal: null }])).toBe("62");
+  expect(daysOpen([])).toBe("");
+  expect(daysProblem(" ", "62")).toBeNull();
+  expect(daysProblem("62", "62")).toBeNull();
+  expect(daysProblem("63", "62")).toBe("More than 62");
+  expect(daysProblem("5.5", "62")).toMatch(/whole days/);
+  expect(openProblem("", false)).toBeNull();
+  expect(openProblem("", true)).toMatch(/how many days/);
+  expect(openProblem("0", true)).toMatch(/whole days/);
+});
+
+it("sends only what is new, and attendance always whole", () => {
+  const saved = card("a", { classTeacherComment: "Good", attendancePresent: 58, attendanceTotal: 62 });
+  expect(changesTo(saved, {}, "62")).toBeNull();
+  expect(changesTo(saved, { "card-a:teacher": " Good " }, "62")).toBeNull();
+  expect(changesTo(saved, { "card-a:teacher": "" }, "62")).toEqual({ classTeacherComment: null });
+  expect(changesTo(saved, { "card-a:days": "60" }, "62")).toEqual({ attendancePresent: 60, attendanceTotal: 62 });
+  expect(changesTo(saved, { "card-a:days": "" }, "62")).toEqual({ attendancePresent: null, attendanceTotal: null });
+  expect(changesTo(saved, { open: "61" }, "62")).toEqual({ attendancePresent: 58, attendanceTotal: 61 });
+  // Nobody's days are typed, so how long the school was open belongs on no card.
+  expect(changesTo(card("b"), { open: "61" }, "")).toBeNull();
+  // Somebody who came late keeps their own number of days when another pupil's is changed.
+  expect(changesTo(card("c", { attendancePresent: 20, attendanceTotal: 30 }), { "card-a:days": "60" }, "62")).toBeNull();
+});
+
+it("makes the cards of those with results, and says who was refused and who has none", async () => {
+  let made: ReportCard[] = [];
+  const calls = fakeApi({
+    ...base,
+    "GET /assessments": list([assessment("Opener", "2026-03-22T08:00:00Z"), assessment("End", null)]),
+    "GET /report-cards": () => list(made),
+    "POST /report-cards/finalise": ({ body }) => {
+      if ((body as { enrollmentId: string }).enrollmentId === "e-b")
+        return { status: 409, body: { message: "Already finalised" } };
+      made = [card("a")];
+      return { status: 201, body: made[0] };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  expect(await screen.findByText("No report cards are made for Grade 4 Blue in Term 1, 2026 yet.")).toBeTruthy();
+  expect(await screen.findByText(/No results, so no report card: Chebet Rono/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
+  expect(screen.getByText(/never change once it is made/)).toBeTruthy();
+  expect(screen.getByText(/1 assessment was finished after the results were worked out/)).toBeTruthy();
+  expect(screen.getByText(/1 assessment is still being marked/)).toBeTruthy();
+  expect(calls.some(call => call.to.startsWith("POST"))).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
+  expect(await screen.findByText(/1 report card was not made/)).toBeTruthy();
+  expect(screen.getByText(/Already finalised/)).toBeTruthy();
+  expect(await screen.findByText("1 report card is made for 3 pupils. The parents have none of them yet.")).toBeTruthy();
+  expect(calls.filter(call => call.to === "POST /report-cards/finalise").map(call => call.body)).toEqual([
+    { enrollmentId: "e-a", termId: "t1" },
+    { enrollmentId: "e-b", termId: "t1" },
+  ]);
+});
+
+it("has the class teacher write the days and their comment, and keeps them until they are saved", async () => {
+  let fails = true;
+  let cards = [card("a", { headComment: "Keep it up" }), card("b")];
+  const calls = fakeApi({
+    ...base,
+    ...signedIn("teacher"),
+    "GET /report-cards": () => list(cards),
+    [PATCH("a")]: ({ body }) => {
+      if (fails)
+        return "nothing";
+      cards = [{ ...cards[0]!, ...body as object }, cards[1]!];
+      return { status: 200, body: cards[0] };
+    },
+  });
+  const { user } = show(<Leavable><ReportCards /></Leavable>);
+  await screen.findByRole("heading", { name: "Comments and attendance" });
+  // The head's is the head's.
+  expect(screen.queryByLabelText("Head’s comment, Amina Hassan")).toBeNull();
+  expect(screen.getByText("Keep it up")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+
+  await user.type(box("Days present, Amina Hassan"), "70{Enter}");
+  expect(document.activeElement).toBe(box("Days present, Brian Otieno"));
+  await user.type(box("Class teacher’s comment, Amina Hassan"), "Reads well.");
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(screen.getByText("Type how many days the school was open.")).toBeTruthy();
+  await user.type(box("Days the school was open this term"), "62");
+  expect(screen.getByText("More than 62.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(document.activeElement).toBe(box("Days present, Amina Hassan"));
+  expect(calls.some(call => call.to === PATCH("a"))).toBe(false);
+
+  await user.clear(box("Days present, Amina Hassan"));
+  await user.type(box("Days present, Amina Hassan"), "58");
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  await screen.findByText(/What you typed is kept on this computer/);
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+
+  expect((await screen.findByLabelText<HTMLTextAreaElement>("Class teacher’s comment, Amina Hassan")).value).toBe("Reads well.");
+  fails = false;
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(calls.findLast(call => call.to === PATCH("a"))?.body).toEqual({ classTeacherComment: "Reads well.", attendancePresent: 58, attendanceTotal: 62 });
+  expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  expect(Object.keys(localStorage).filter(key => key.startsWith("draft:"))).toEqual([]);
+});
+
+it("gives a teacher of another class the cards to read and print, and nothing to write", async () => {
+  fakeApi({ ...base, ...signedIn("teacher"), ...schoolAnswers({ streams: [stream("4b", 4, "Blue")] }), "GET /report-cards": list([card("a"), card("b", { releasedAt: "2026-03-25T08:00:00Z" })]) });
+  show(<ReportCards />);
+  const waiting = within(await screen.findByRole("table", { name: "Not with the parents yet, Grade 4 Blue" }));
+  expect(waiting.getByRole("link", { name: spoken("Print the report card of Amina Hassan") }).getAttribute("href")).toBe("/api/report-cards/card-a/pdf");
+  expect(screen.getByRole("table", { name: "With the parents, Grade 4 Blue" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Print all 2" }).getAttribute("href")).toBe("/api/report-cards/pdf?termId=t1&streamId=4b");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Tell the parents by text" })).toBeNull();
+});
+
+it("has the head write last, and give the parents the cards they ticked", async () => {
+  let cards = [card("a", { classTeacherComment: "Good" }), card("b")];
+  const change = (id: string, over: object) => {
+    cards = cards.map(one => one.id === id ? { ...one, ...over } : one);
+    return { status: 200, body: cards.find(one => one.id === id) };
+  };
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": () => list(cards),
+    [PATCH("a")]: ({ body }) => change("card-a", body as object),
+    // Somebody else had done it already.
+    "POST /report-cards/card-a/release": () => {
+      change("card-a", { releasedAt: "2026-03-25T08:00:00Z" });
+      return { status: 409, body: { message: "Already released" } };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.type(await screen.findByLabelText("Head’s comment, Amina Hassan"), "Well done");
+  // What is typed is saved before anybody sees it.
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  await user.click(await screen.findByRole("button", { name: "Let the parents see them" }));
+
+  expect(screen.getByText("No comment from the class teacher: Brian Otieno.")).toBeTruthy();
+  expect(screen.getByText(/cannot be taken back/)).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: "Brian Otieno" }));
+  expect(screen.queryByText(/No comment from the class teacher/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Give the parents 1 report card" }));
+
+  expect(await screen.findByRole("table", { name: "With the parents, Grade 4 Blue" })).toBeTruthy();
+  expect(screen.queryByText(/not done/)).toBeNull();
+  expect(screen.getByLabelText("Head’s comment, Brian Otieno")).toBeTruthy();
+  expect(calls.filter(call => call.to.endsWith("/release"))).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "Tell the parents by text" }).getAttribute("href")).toBe("/report-cards/text?term=t1&class=4b");
+});
+
+it("texts the parents once, after showing what they would get", async () => {
+  window.history.replaceState(null, "", "/report-cards/text?class=4b");
+  const SEND = "POST /sms/results-notice";
+  const looked = { dryRun: true, batchId: null, recipients: 1, queued: 0, estimatedSegments: 1, estimatedCostCents: 80, sample: [{ to: "+254700700185", body: "It is ready" }], skipped: [{ admissionNumber: "2024/b", reason: "no_report_card" }] };
+  let presses = 0;
+  const calls = fakeApi({
+    ...base,
+    [SEND]: ({ body }) => (body as { dryRun: boolean }).dryRun
+      ? { status: 200, body: looked }
+      : (presses += 1) === 1 ? "nothing" : { status: 200, body: { ...looked, dryRun: false, batchId: "batch-1" } },
+  });
+  const { user } = show(<TextCards />);
+  expect((await screen.findByLabelText<HTMLSelectElement>("Whose parents")).value).toBe("4b");
+  await user.click(screen.getByRole("button", { name: "See who would get it" }));
+  expect(await screen.findByText("1 pupil has no report card their parents can see")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Send 1 text" }));
+  await user.click(await screen.findByRole("button", { name: "Send it again" }));
+  await waitFor(() => expect(went.push).toHaveBeenCalledWith("/reminders/batch-1"));
+  const sent = calls.filter(call => call.to === SEND);
+  expect(sent.map(call => call.body)).toMatchObject([{ dryRun: true, termId: "t1", streamId: "4b" }, { dryRun: false }, { dryRun: false }]);
+  expect(sent[1]!.key).toBeTruthy();
+  expect(sent[2]).toEqual(sent[1]);
+});

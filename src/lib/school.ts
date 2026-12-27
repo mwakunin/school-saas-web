@@ -60,6 +60,14 @@ export const schoolShape = queryOptions({
 
 export type SchoolShape = Awaited<ReturnType<NonNullable<typeof schoolShape.queryFn>>>;
 
+export type SchoolDetails = paths["/school"]["get"]["responses"][200]["content"]["application/json"];
+
+/** What is printed about the school, and whether it publishes positions. */
+export const schoolDetails = queryOptions({
+  queryKey: [...SCHOOL, "details"],
+  queryFn: () => answer(api.GET("/school")),
+});
+
 /** The term the school is in. Failing that the newest, so a page still has something to show. */
 export const termNow = (terms: Term[]) => terms.find(term => term.isCurrent) ?? terms[0];
 

@@ -11246,6 +11246,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report-cards/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Print a class's report cards
+         * @description Every card made for the class in one document, by family name, each on its own pages.
+         */
+        get: {
+            parameters: {
+                query: {
+                    termId: string;
+                    streamId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The report cards, each with its QR */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/report-cards": {
         parameters: {
             query?: never;
@@ -11436,7 +11511,141 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Write the comments and attendance on a report card
+         * @description Until it is released. The results on it are frozen already and stay so; these are what people write on it afterwards. A class teacher writes on their own class's cards, and only an administrator writes the head's comment.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description What to change */
+            requestBody: {
+                content: {
+                    "application/json": {
+                        classTeacherComment?: string | null;
+                        headComment?: string | null;
+                        attendancePresent?: number | null;
+                        attendanceTotal?: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description As it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            schoolId: string;
+                            /** Format: uuid */
+                            enrollmentId: string;
+                            /** Format: uuid */
+                            termId: string;
+                            snapshot: string | number | boolean | unknown | {
+                                [key: string]: unknown;
+                            } | unknown[];
+                            pdfUrl: string | null;
+                            verificationCode: string | null;
+                            classTeacherComment: string | null;
+                            headComment: string | null;
+                            attendancePresent: number | null;
+                            attendanceTotal: number | null;
+                            finalisedBy: string | null;
+                            /** Format: date-time */
+                            finalisedAt: string | null;
+                            /** Format: date-time */
+                            releasedAt: string | null;
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Released already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example false */
+                            success: boolean;
+                            /**
+                             * @example {
+                             *       "name": "ZodError",
+                             *       "issues": [
+                             *         {
+                             *           "code": "custom",
+                             *           "path": [],
+                             *           "message": "Send at least one thing to change"
+                             *         }
+                             *       ]
+                             *     }
+                             */
+                            error: {
+                                issues: {
+                                    code: string;
+                                    path: (string | number)[];
+                                    message?: string;
+                                }[];
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/report-cards/{id}/pdf": {
@@ -13775,6 +13984,8 @@ export interface paths {
                             };
                             classTeacherComment: string | null;
                             headComment: string | null;
+                            attendancePresent: number | null;
+                            attendanceTotal: number | null;
                             verificationUrl: string | null;
                         }[];
                     };
@@ -13860,7 +14071,13 @@ export interface paths {
                                 id: string;
                                 /** Format: uuid */
                                 termId: string;
+                                termNumber: number;
+                                year: number;
                                 totalCents: number;
+                                lines: {
+                                    description: string;
+                                    amountCents: number;
+                                }[];
                                 issuedOn: string;
                                 dueOn: string | null;
                                 voidedAt: string | null;

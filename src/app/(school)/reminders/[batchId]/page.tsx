@@ -29,7 +29,7 @@ export default function Batch() {
   if (!batch.data) {
     return (
       <>
-        <PageTitle>Reminders sent</PageTitle>
+        <PageTitle>Texts sent</PageTitle>
         <Waiting query={batch} />
       </>
     );
@@ -46,8 +46,12 @@ export default function Batch() {
     <>
       <Stale query={batch} />
       <div className="space-y-1">
-        <p><TextLink href="/reminders">Fee reminders</TextLink></p>
-        <PageTitle tab="Reminders sent">
+        <p>
+          {messages[0]?.kind === "results"
+            ? <TextLink href="/report-cards">Report cards</TextLink>
+            : <TextLink href="/reminders">Fee reminders</TextLink>}
+        </p>
+        <PageTitle tab="Texts sent">
           {total === 0
             ? "No texts here"
             : left > 0

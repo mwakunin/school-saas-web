@@ -2,15 +2,34 @@ import type { paths } from "./api/schema";
 
 type Reminders = paths["/sms/fee-reminders"]["post"];
 export type ReminderRequest = Reminders["requestBody"]["content"]["application/json"];
-export type ReminderResult = Reminders["responses"][200]["content"]["application/json"];
-export type Skipped = ReminderResult["skipped"][number];
+export type ResultsNotice = paths["/sms/results-notice"]["post"]["requestBody"]["content"]["application/json"];
+export type TextsResult = Reminders["responses"][200]["content"]["application/json"];
 
-/** Why some families get no text, with those the office can do something about first. */
-export const SKIPPED: { reason: Skipped["reason"]; said: string; fixable: boolean }[] = [
-  { reason: "no_guardian", said: "have no parent on file who gets fee reminders", fixable: true },
-  { reason: "no_balance", said: "owe nothing, or less than that", fixable: false },
-  { reason: "no_report_card", said: "have no released report card", fixable: false },
+export interface Reason {
+  reason: TextsResult["skipped"][number]["reason"];
+  /** For one pupil, and for more. */
+  said: [one: string, more: string];
+  /** Whether the office can do something about it. */
+  fixable: boolean;
+}
+
+/** Why some families get no fee reminder. */
+export const SKIPPED: Reason[] = [
+  { reason: "no_guardian", said: ["has no parent on file who gets fee reminders", "have no parent on file who gets fee reminders"], fixable: true },
+  { reason: "no_balance", said: ["owes nothing, or less than that", "owe nothing, or less than that"], fixable: false },
 ];
+
+/** And why some get no text about a report card. */
+export const SKIPPED_CARDS: Reason[] = [
+  { reason: "no_guardian", said: ["has no parent on file", "have no parent on file"], fixable: true },
+  { reason: "no_report_card", said: ["has no report card their parents can see", "have no report card their parents can see"], fixable: true },
+];
+
+export function problemWith(words: string): string | null {
+  return words.trim().length < 10
+    ? "Write at least ten letters."
+    : words.length > 400 ? "Keep it under 400 letters." : null;
+}
 
 /** What each state of a text means to somebody asking "did they get it?" */
 export const TEXT_STATUS: Record<string, string> = {
@@ -25,6 +44,10 @@ export const TEXT_STATUS: Record<string, string> = {
 
 /** What the box starts with. {name} and the rest are filled in for each family. */
 export const USUAL_WORDS = "Dear parent, the fee balance for {name} is KES {amount}. Pay via M-Pesa using account number {ref}. Thank you, {school}.";
+
+/** The same for report cards, with where to see them. */
+export const cardWords = (term: string, address: string) =>
+  `Dear parent, the report card of {name} for ${term} is ready. See it at ${address}. {school}.`;
 
 /**
  * The characters that make a text dear. One outside the plain alphabet cuts

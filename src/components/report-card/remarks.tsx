@@ -1,0 +1,229 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type KeyboardEvent, useRef, useState } from "react";
+
+import { answer } from "@/lib/api/answer";
+import { api } from "@/lib/api/client";
+import { counted } from "@/lib/counted";
+import { levelNamed } from "@/lib/levels";
+import { useMe } from "@/lib/me";
+import { oneByOne, type Refused } from "@/lib/one-by-one";
+import { fullName } from "@/lib/register";
+import {
+  cardFile,
+  cardsIn,
+  changesTo,
+  daysOpen,
+  daysProblem,
+  OPEN,
+  openProblem,
+  type Remark,
+  remarkOf,
+  type ReportCard,
+  savedRemark,
+  useCardsChanged,
+} from "@/lib/report-cards";
+import type { SchoolClass, Term } from "@/lib/school";
+import { useDraft } from "@/lib/use-draft";
+import { cn } from "@/lib/utils";
+
+import { FIELD, TextField } from "../field";
+import { SaveProblem } from "../page-states";
+import { Refusals } from "../refusals";
+import { PlainLink, TextLink } from "../text-link";
+import { Button } from "../ui/button";
+import type { Row } from "./card-list";
+import { Release } from "./release";
+
+const LABELS: Record<Remark, string> = { days: "Days present", teacher: "Class teacher’s comment", head: "Head’s comment" };
+const COLUMNS = "md:grid md:grid-cols-[minmax(0,14rem)_6rem_minmax(0,1fr)_minmax(0,1fr)] md:gap-x-4";
+
+/** What people write on a class's cards before the parents have them. It is kept in this browser until it is saved. */
+export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass; rows: Row[]; head: boolean }) {
+  const userId = useMe().data?.userId ?? "";
+  const client = useQueryClient();
+  const refresh = useCardsChanged();
+  const [typed, change] = useDraft(`cards:${userId}:${term.id}:${of.id}`);
+  const [count, setCount] = useState(0);
+  const [releasing, setReleasing] = useState(false);
+  const [refused, setRefused] = useState<Refused<Row>[]>([]);
+  const sheet = useRef<HTMLElement>(null);
+
+  const common = daysOpen(rows.map(({ card }) => card));
+  const open = typed[OPEN] ?? common;
+  const shown = (card: ReportCard, remark: Remark) => typed[remarkOf(card, remark)] ?? savedRemark(card, remark);
+  const waiting = rows.flatMap(row => changesTo(row.card, typed, common) ?? []).length;
+  const openWrong = openProblem(open, rows.some(({ card }) => shown(card, "days").trim()));
+  const wrong = rows.filter(({ card }) => daysProblem(shown(card, "days"), open)).length + Number(Boolean(openWrong));
+
+  const save = useMutation({
+    mutationFn: () => oneByOne(
+      rows.filter(({ card }) => changesTo(card, typed, common)),
+      ({ card }) => answer(api.PATCH("/report-cards/{id}", { params: { path: { id: card.id } }, body: changesTo(card, typed, common)! })),
+      setCount,
+    ),
+    onSuccess: async (left) => {
+      setRefused(left);
+      await refresh();
+      const now = client.getQueryData(cardsIn(term.id, { streamId: of.id }).queryKey);
+      // What reached the school is let go of. Anything typed since then stays.
+      if (now) {
+        const saved = new Map(now.flatMap(card => (["days", "teacher", "head"] as const).map(remark => [remarkOf(card, remark), savedRemark(card, remark)])));
+        change(old => Object.fromEntries(Object.entries(old).filter(([box, text]) =>
+          text.trim() !== (box === OPEN ? daysOpen(now) : saved.get(box)))));
+      }
+    },
+    onError: () => void refresh(),
+  });
+
+  const put = (box: string, text: string) => {
+    save.reset();
+    change(old => ({ ...old, [box]: text }));
+  };
+
+  /** Down a column of days, as they are copied from a register. */
+  const move = (event: KeyboardEvent<HTMLInputElement>, row: number) => {
+    const step = event.key === "Enter" || event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const box = step !== 0 && sheet.current?.querySelector<HTMLInputElement>(`[data-row="${row + step}"]`);
+    if (box) {
+      event.preventDefault();
+      box.focus();
+      box.select();
+    }
+  };
+
+  if (releasing && waiting === 0) {
+    return (
+      <Release
+        rows={rows}
+        onDone={(left) => {
+          setRefused(left);
+          setReleasing(false);
+        }}
+        onCancel={() => setReleasing(false)}
+      />
+    );
+  }
+
+  return (
+    <section ref={sheet} aria-label="To write on" className="space-y-4">
+      <div className="space-y-1">
+        <h2>Comments and attendance</h2>
+        <p className="max-w-prose text-muted-foreground">
+          {head ? "The class teacher can write here too." : "The head writes their own comment, and gives the cards to the parents."}
+          {" What you type is kept on this computer until you save it."}
+        </p>
+      </div>
+      <TextField
+        label="Days the school was open this term"
+        className="max-w-24"
+        inputMode="numeric"
+        autoComplete="off"
+        value={open}
+        onChange={event => put(OPEN, event.target.value)}
+        problem={openWrong}
+      />
+
+      <div>
+        <div aria-hidden className={cn("hidden border-b-2 border-foreground py-2 font-semibold", COLUMNS)}>
+          <span>Pupil</span>
+          {Object.values(LABELS).map(label => <span key={label}>{label}</span>)}
+        </div>
+        <ul>
+          {rows.map((row, at) => {
+            const { card } = row;
+            const name = fullName(row.pupil);
+            const box = (remark: Remark) => ({
+              "aria-label": `${LABELS[remark]}, ${name}`,
+              "value": shown(card, remark),
+              "className": cn(FIELD, shown(card, remark).trim() !== savedRemark(card, remark) && "bg-slip"),
+            });
+            const why = daysProblem(shown(card, "days"), open);
+            return (
+              <li key={card.id} className={cn("space-y-3 border-b border-border py-3 md:space-y-0", COLUMNS)}>
+                <div>
+                  <TextLink href={`/pupils/${row.pupil.studentId}/results`}>{name}</TextLink>
+                  <p className="text-base text-muted-foreground">{inShort(card)}</p>
+                  <PlainLink href={cardFile(card.id)} target="_blank" className="text-base">
+                    See the card
+                    <span className="sr-only">{` of ${name}`}</span>
+                  </PlainLink>
+                </div>
+                <div>
+                  <Above>{LABELS.days}</Above>
+                  <input
+                    {...box("days")}
+                    data-row={at}
+                    inputMode="numeric"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    aria-invalid={why ? true : undefined}
+                    aria-describedby={why ? `days-${card.id}` : undefined}
+                    className={cn(box("days").className, "max-w-24 text-right")}
+                    onChange={event => put(remarkOf(card, "days"), event.target.value)}
+                    onKeyDown={event => move(event, at)}
+                  />
+                  {why && <p id={`days-${card.id}`} className="font-semibold text-owed">{`${why}.`}</p>}
+                </div>
+                <div>
+                  <Above>{LABELS.teacher}</Above>
+                  <textarea {...box("teacher")} rows={3} maxLength={2000} onChange={event => put(remarkOf(card, "teacher"), event.target.value)} />
+                </div>
+                <div>
+                  {(head || card.headComment) && <Above>{LABELS.head}</Above>}
+                  {head
+                    ? <textarea {...box("head")} rows={3} maxLength={2000} onChange={event => put(remarkOf(card, "head"), event.target.value)} />
+                    : <p>{card.headComment ?? <span className="text-muted-foreground max-md:hidden">None yet</span>}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <Refusals
+        of={refused}
+        undone={["report card is not done", "report cards are not done"]}
+        nameOf={({ pupil }) => fullName(pupil)}
+        hrefOf={({ pupil }) => `/pupils/${pupil.studentId}/results`}
+      />
+      {(waiting > 0 || head || save.isSuccess) && (
+        <div className="sticky bottom-0 z-2 -mx-1 space-y-3 border-t-2 border-border bg-background px-1 py-3">
+          <SaveProblem error={save.error} unsure="What you typed is kept on this computer, and saving it again does no harm." />
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {waiting > 0
+              ? (
+                  <Button
+                    busy={save.isPending && `Saving ${Math.min(count + 1, waiting)} of ${waiting}…`}
+                    onClick={() => {
+                      if (wrong > 0) {
+                        sheet.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+                        return;
+                      }
+                      setCount(0);
+                      setRefused([]);
+                      save.mutate();
+                    }}
+                  >
+                    {`Save ${counted(waiting, "report card", "report cards")}`}
+                  </Button>
+                )
+              : head && <Button variant="plain" onClick={() => setReleasing(true)}>Let the parents see them</Button>}
+            <p role="status">
+              {waiting > 0 && wrong > 0 ? "Something needs putting right first." : waiting === 0 && save.isSuccess ? "Saved." : ""}
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What a column is, on a phone, where there are none. */
+const Above = ({ children }: { children: string }) => <p aria-hidden className="font-semibold md:hidden">{children}</p>;
+
+/** What a child did this term, to write a comment by. */
+function inShort({ snapshot }: ReportCard): string {
+  return snapshot.learningAreas
+    .map(({ name, meanScore, overallLevel }) => `${name} ${[meanScore, levelNamed(overallLevel)?.letters].filter(part => part !== null && part !== undefined).join(" ")}`)
+    .join(", ");
+}

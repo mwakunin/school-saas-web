@@ -1,5 +1,6 @@
-import { answer, Refusal } from "./api/answer";
+import { answer } from "./api/answer";
 import { api } from "./api/client";
+import { oneByOne, type Refused } from "./one-by-one";
 import type { Listed } from "./register";
 import type { SchoolClass, Stay } from "./school";
 
@@ -13,38 +14,19 @@ export function nextClasses(from: SchoolClass, classes: SchoolClass[]): SchoolCl
     .toSorted((a, b) => a.year - b.year || Number(b.stream === from.stream) - Number(a.stream === from.stream) || a.stream.localeCompare(b.stream));
 }
 
-export interface Left {
-  pupil: Listed;
-  why: string;
-}
-
-/**
- * Moves pupils one at a time, and carries on past one the API refuses. A lost
- * connection stops it: whoever was moved has left the class by then, so
- * starting again takes only the rest.
- */
-export async function moveUp({ pupils, goal, on, onMoved }: {
+/** Moves pupils one at a time. Whoever was moved has left the class, so after a lost connection only the rest are in it. */
+export function moveUp({ pupils, goal, on, onMoved }: {
   pupils: Listed[];
   goal: Goal;
   /** The first day in the new class, or the last day here. */
   on: string;
   onMoved: (count: number) => void;
-}): Promise<Left[]> {
-  const left: Left[] = [];
-  for (const [done, pupil] of pupils.entries()) {
+}): Promise<Refused<Listed>[]> {
+  return oneByOne(pupils, (pupil) => {
     const params = { path: { id: pupil.id } };
     const boardingStatus = (pupil.currentEnrollment?.boardingStatus ?? "day") as Stay;
-    try {
-      await ("into" in goal
-        ? answer(api.POST("/students/{id}/enrollments", { params, body: { streamId: goal.into, boardingStatus, startedOn: on } }))
-        : answer(api.POST("/students/{id}/exit", { params, body: { status: "graduated", exitedOn: on } })));
-    }
-    catch (error) {
-      if (!(error instanceof Refusal) || error.status === 401 || error.status === 403 || error.status >= 500)
-        throw error;
-      left.push({ pupil, why: error.message });
-    }
-    onMoved(done + 1);
-  }
-  return left;
+    return "into" in goal
+      ? answer(api.POST("/students/{id}/enrollments", { params, body: { streamId: goal.into, boardingStatus, startedOn: on } }))
+      : answer(api.POST("/students/{id}/exit", { params, body: { status: "graduated", exitedOn: on } }));
+  }, onMoved);
 }
