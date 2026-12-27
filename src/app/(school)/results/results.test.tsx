@@ -1,9 +1,9 @@
-import { screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { averageOf } from "@/lib/results";
-import { fakeApi, show } from "@/test/fake-api";
-import { schoolAnswers, signedIn, stream } from "@/test/school";
+import { comeBackLater, fakeApi, show } from "@/test/fake-api";
+import { NEXT_YEAR, schoolAnswers, signedIn, stream, term, YEAR } from "@/test/school";
 
 import Results from "./page";
 
@@ -37,6 +37,11 @@ const base = {
   "GET /merit-list": list([placed(1, "b", "Brian Otieno", 75.5), placed(2, "a", "Amina Hassan", 65.75), placed(3, "c", "Chebet Rono", 40)]),
 };
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const busy = { status: 429, body: { message: "Too many requests" } };
 const names = () => within(screen.getByRole("table")).getAllByRole("link").map(link => link.textContent);
 
 it("averages subjects without counting a missing one", () => {
@@ -98,4 +103,60 @@ it("shows a teacher a whole grade, and gives them nothing to work out", async ()
   expect(await screen.findByRole("table", { name: "Grade 4 in order, Term 1, 2026" })).toBeTruthy();
   expect(calls.findLast(call => call.to === "GET /merit-list")?.query).toEqual({ termId: "t1", gradeLevelId: "g4" });
   expect(new URLSearchParams(window.location.search).get("class")).toBe("grade:g4");
+});
+
+it("still lets another term be chosen where a year has no classes", async () => {
+  fakeApi({
+    ...base,
+    ...schoolAnswers({ years: [YEAR, NEXT_YEAR], terms: [term(1), { ...term(1, { isCurrent: false }), id: "t1-next", academicYearId: NEXT_YEAR.id }] }),
+  });
+  const { user } = show(<Results />);
+  await screen.findByRole("table");
+  await user.selectOptions(screen.getByLabelText("Term"), "t1-next");
+  expect(screen.getByText("There are no classes in 2027 yet.")).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Term"), "t1");
+  expect(await screen.findByRole("table")).toBeTruthy();
+});
+
+it("names the term that was worked out, when another is on the page by then", async () => {
+  const worked = Promise.withResolvers<{ status: number; body: unknown }>();
+  fakeApi({ ...base, ...schoolAnswers({ terms: [term(1), term(2, { isCurrent: false })] }), "POST /term-results/compute": () => worked.promise });
+  const { user } = show(<Results />);
+  await user.click(await screen.findByRole("button", { name: "Work out the results of Term 1, 2026" }));
+  await user.click(screen.getByRole("button", { name: "Work them out" }));
+  await user.selectOptions(screen.getByLabelText("Term"), "t2");
+  await user.click(await screen.findByRole("button", { name: "Work out the results of Term 2, 2026" }));
+  worked.resolve({ status: 200, body: { enrolments: 4, results: 6, positionsRanked: 6, cleared: 0 } });
+  expect(await screen.findByText("Worked out for the 4 pupils of Term 1, 2026.")).toBeTruthy();
+  // The form that is open is for the other one.
+  expect(screen.getByRole("button", { name: "Work them out" })).toBeTruthy();
+});
+
+it("says so when any part of it could not be brought up to date", async () => {
+  for (const part of ["GET /term-results", "GET /merit-list", "GET /assessments", "GET /streams/4b/roll", "GET /learning-areas"] as const) {
+    let down = false;
+    fakeApi({ ...base, [part]: () => down ? busy : base[part] });
+    const page = show(<Results />);
+    await screen.findByRole("table");
+    expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+    down = true;
+    comeBackLater();
+    expect(await screen.findByText(/could not be refreshed/), part).toBeTruthy();
+    down = false;
+    await page.user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/could not be refreshed/)).toBeNull());
+    page.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it("says so when a grade had no marks, and may have some by now", async () => {
+  let asked = 0;
+  fakeApi({ ...base, "GET /merit-list": () => (asked += 1) === 1 ? list([]) : busy });
+  window.history.replaceState(null, "", "/results?class=grade:g4");
+  show(<Results />);
+  await screen.findByText(/There are no marks for Grade 4/);
+  comeBackLater();
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
 });

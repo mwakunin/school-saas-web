@@ -51,6 +51,11 @@ export const remarkOf = (card: Pick<ReportCard, "id">, remark: Remark) => `${car
 /** How many days the school was open, once for the class. */
 export const OPEN = "open";
 
+/** Days as the API has them, which gives "058" back as 58. */
+const days = (text: string) => /^\s*\d+\s*$/.test(text) ? String(Number(text)) : text.trim();
+/** How something typed reads once it is saved. */
+export const tidyRemark = (remark: Remark, text: string) => remark === "days" ? days(text) : text.trim();
+
 export function savedRemark(card: ReportCard, remark: Remark): string {
   switch (remark) {
     case "days": return card.attendancePresent?.toString() ?? "";
@@ -72,7 +77,14 @@ export function daysOpen(cards: Pick<ReportCard, "attendanceTotal">[]): string {
 const MOST_DAYS = 400;
 const wholeDays = (text: string) => /^\d{1,3}$/.test(text) && Number(text) <= MOST_DAYS;
 
-/** What is wrong with the days a pupil was present, if anything. */
+/**
+ * How many days the school was open, for one card. That of somebody who came
+ * late may have its own number, which only typing a new one replaces.
+ */
+export const openFor = (card: ReportCard, typed: Record<string, string>, common: string) =>
+  days(typed[OPEN] ?? card.attendanceTotal?.toString() ?? common);
+
+/** What is wrong with the days a pupil was present, if anything. `open` is for the same card. */
 export function daysProblem(typed: string, open: string): string | null {
   const text = typed.trim();
   if (!text)
@@ -93,19 +105,30 @@ export function openProblem(open: string, wanted: boolean): string | null {
 /** What of the typed is not on the card yet, as the API takes it. Null when that is nothing. */
 export function changesTo(card: ReportCard, typed: Record<string, string>, common: string): Remarks | null {
   const changes: Remarks = {};
-  const read = (remark: Remark) => (typed[remarkOf(card, remark)] ?? savedRemark(card, remark)).trim();
+  const read = (remark: Remark) => tidyRemark(remark, typed[remarkOf(card, remark)] ?? savedRemark(card, remark));
   if (read("teacher") !== savedRemark(card, "teacher"))
     changes.classTeacherComment = read("teacher") || null;
   if (read("head") !== savedRemark(card, "head"))
     changes.headComment = read("head") || null;
 
-  // A card of somebody who came late may have its own number of days, which only typing a new one replaces.
-  const open = typed[OPEN]?.trim() ?? card.attendanceTotal?.toString() ?? common;
   const present = read("days");
-  const total = present ? open : "";
+  const total = present ? openFor(card, typed, common) : "";
   if (present !== savedRemark(card, "days") || total !== (card.attendanceTotal?.toString() ?? "")) {
     changes.attendancePresent = present ? Number(present) : null;
     changes.attendanceTotal = total ? Number(total) : null;
   }
   return Object.keys(changes).length > 0 ? changes : null;
+}
+
+/** What is typed and not on the cards yet, once they have been asked for again. */
+export function stillTyped(typed: Record<string, string>, now: ReportCard[]): Record<string, string> {
+  const cards = now.filter(card => !card.releasedAt);
+  const common = daysOpen(cards);
+  // One number for them all, so it stays until every card that it belongs on has it.
+  const openLeft = days(typed[OPEN] ?? "") !== common || cards.some(card => changesTo(card, typed, common)?.attendanceTotal !== undefined);
+  const saved = new Set(now.flatMap(card => (["days", "teacher", "head"] as const).flatMap((remark) => {
+    const box = remarkOf(card, remark);
+    return typed[box] !== undefined && tidyRemark(remark, typed[box]) === savedRemark(card, remark) ? [box] : [];
+  })));
+  return Object.fromEntries(Object.entries(typed).filter(([box]) => box === OPEN ? openLeft : !saved.has(box)));
 }

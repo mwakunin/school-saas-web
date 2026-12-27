@@ -81,7 +81,8 @@ function InClass({ name, enrollmentId, terms }: { name: string; enrollmentId: st
   const school = useQuery(schoolDetails);
   const results = useQueries({ queries: terms.map(term => resultsIn(term.id, { enrollmentId })) });
   const cards = useQueries({ queries: terms.map(term => cardsIn(term.id, { enrollmentId })) });
-  const waiting = [all, school, ...results, ...cards].find(query => !query.data);
+  const queries = [all, school, ...results, ...cards];
+  const waiting = queries.find(query => !query.data);
   if (waiting)
     return <Waiting query={waiting} />;
 
@@ -89,6 +90,7 @@ function InClass({ name, enrollmentId, terms }: { name: string; enrollmentId: st
   const byTerm = results.map(({ data }) => data ?? []);
   return (
     <>
+      <Stale query={queries} />
       {byTerm.every(one => one.length === 0)
         ? <p role="status">{`There are no results for ${name} yet. They are worked out from the finished marks, a term at a time.`}</p>
         : <Year name={name} terms={terms} byTerm={byTerm} subjects={all.data!} places={school.data!.showsPositions} />}
