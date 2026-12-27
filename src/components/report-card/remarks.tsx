@@ -51,6 +51,8 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
   const [releasing, setReleasing] = useState(false);
   const [refused, setRefused] = useState<Refused<Row>[]>([]);
   const sheet = useRef<HTMLElement>(null);
+  const outdated = rows.filter(({ card }) => card.isOutdated);
+  const upToDate = rows.filter(({ card }) => !card.isOutdated);
 
   const common = daysOpen(rows.map(({ card }) => card));
   const open = typed[OPEN] ?? common;
@@ -106,11 +108,11 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
     />
   );
 
-  if (releasing && waiting === 0 && !save.isPending) {
+  if (releasing && upToDate.length > 0 && waiting === 0 && !save.isPending) {
     return (
       <>
         {refusals}
-        <Release rows={rows} onRefused={setRefused} onClose={() => setReleasing(false)} />
+        <Release rows={upToDate} outdated={outdated} onRefused={setRefused} onClose={() => setReleasing(false)} />
       </>
     );
   }
@@ -154,6 +156,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
                 <div>
                   <TextLink href={`/pupils/${row.pupil.studentId}/results`}>{name}</TextLink>
                   <p className="text-base text-muted-foreground">{inShort(card)}</p>
+                  {card.isOutdated && <p className="text-base font-semibold text-owed">Changed since it was made.</p>}
                   <PlainLink href={cardFile(card.id)} target="_blank" className="text-base">
                     See the card
                     <span className="sr-only">{` of ${name}`}</span>
@@ -192,7 +195,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
       </div>
 
       {refusals}
-      {(waiting > 0 || head || !save.isIdle) && (
+      {(waiting > 0 || (head && upToDate.length > 0) || !save.isIdle) && (
         <div className="sticky bottom-0 z-2 -mx-1 space-y-3 border-t-2 border-border bg-background px-1 py-3">
           {waiting > 0 && !kept && <Alert variant="problem" role="alert">This browser cannot keep what you type. Save it before you close this page.</Alert>}
           <SaveProblem error={save.error} unsure={kept ? "What you typed is kept on this computer, and saving it again does no harm." : "Saving it again does no harm. Do not close this page before it is saved."} />
@@ -214,7 +217,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
                     {`Save ${counted(waiting, "report card", "report cards")}`}
                   </Button>
                 )
-              : head && (
+              : head && upToDate.length > 0 && (
                 <Button
                   variant="plain"
                   onClick={() => {

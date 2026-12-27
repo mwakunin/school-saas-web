@@ -9,6 +9,7 @@ import { MakeCards } from "@/components/report-card/make-cards";
 import { Remarks } from "@/components/report-card/remarks";
 import { NoTerms, TermChoice, useTerm } from "@/components/term-choice";
 import { PlainLink, TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
 import { counted } from "@/lib/counted";
 import { rollOf } from "@/lib/marks";
 import { useIsHead, useMe } from "@/lib/me";
@@ -68,6 +69,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
   const without = roll.data.filter(pupil => !cardOf.has(pupil.enrollmentId));
   const waiting = rows.filter(({ card }) => !card.releasedAt);
   const released = rows.filter(({ card }) => card.releasedAt);
+  const outdated = waiting.filter(({ card }) => card.isOutdated);
 
   return (
     <>
@@ -82,8 +84,14 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
         {waiting.length > 0 && <p className="text-muted-foreground">Until the parents have it, a card prints with NOT RELEASED across it.</p>}
       </div>
 
-      {without.length > 0 && (head
-        ? <MakeCards term={term} of={of} without={without} />
+      {outdated.length > 0 && (
+        <Alert variant="problem">
+          {`Something on ${counted(outdated.length, "report card", "report cards")} has changed since ${outdated.length === 1 ? "it was" : "they were"} made, such as a mark, a position or a name. `}
+          {`${outdated.length === 1 ? "It has" : "They have"} to be made again before the parents can have ${outdated.length === 1 ? "it" : "them"}${head ? "" : ", which the head does"}.`}
+        </Alert>
+      )}
+      {without.length + outdated.length > 0 && (head
+        ? <MakeCards term={term} of={of} without={without} outdated={outdated} />
         : rows.length === 0 && <p>The head makes them, once the results are worked out.</p>)}
 
       {waiting.length > 0 && (head || of.classTeacherId === me?.userId

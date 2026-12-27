@@ -40,7 +40,8 @@ export function WorkOut({ term, of, onDone, onCancel }: {
     >
       <p>
         This is for the whole school, from the assessments whose marking is finished. Parents who use their pages see
-        the results straight away. Report cards made already stay as they are.
+        the results straight away. Report cards the parents have stay as they are. Others that would now say something
+        else are to be made again.
       </p>
       <Choice label="A subject’s level, from its strands’ levels" value={rule} onChange={event => setRule(event.target.value as keyof typeof RULES)}>
         {Object.entries(RULES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}

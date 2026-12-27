@@ -11091,7 +11091,7 @@ export interface paths {
         put?: never;
         /**
          * Freeze a report card
-         * @description Snapshots the computed content as it stands, so reprinting in two years produces the same document — after a mark was corrected, after the class was renamed, after the fee structure changed (CLAUDE.md §3 rule 7). A finalised snapshot cannot be rewritten; the database refuses it.
+         * @description Snapshots the computed content as it stands, so reprinting in two years produces the same document — after a mark was corrected, after the class was renamed, after the fee structure changed (CLAUDE.md §3 rule 7). Until it is released it can be made again; after that the database refuses any change to it.
          *
          *     Positions are included only if the school publishes them.
          */
@@ -11369,6 +11369,7 @@ export interface paths {
                             finalisedAt: string | null;
                             /** Format: date-time */
                             releasedAt: string | null;
+                            isOutdated: boolean;
                         }[];
                     };
                 };
@@ -11719,6 +11720,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report-cards/{id}/remake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a report card again from the results as they are now
+         * @description For when a mark was put right, or a name corrected, after the card was made. The comments and attendance written on it stay. Only until it is released: what the parents have does not change under them.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description As it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            schoolId: string;
+                            /** Format: uuid */
+                            enrollmentId: string;
+                            /** Format: uuid */
+                            termId: string;
+                            snapshot: string | number | boolean | unknown | {
+                                [key: string]: unknown;
+                            } | unknown[];
+                            pdfUrl: string | null;
+                            verificationCode: string | null;
+                            classTeacherComment: string | null;
+                            headComment: string | null;
+                            attendancePresent: number | null;
+                            attendanceTotal: number | null;
+                            finalisedBy: string | null;
+                            /** Format: date-time */
+                            finalisedAt: string | null;
+                            /** Format: date-time */
+                            releasedAt: string | null;
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Released already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Not an id, or nothing is computed for this child any more */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example false */
+                            success: boolean;
+                            /**
+                             * @example {
+                             *       "name": "ZodError",
+                             *       "issues": [
+                             *         {
+                             *           "code": "invalid_type",
+                             *           "path": [
+                             *             "id"
+                             *           ],
+                             *           "message": "Invalid input: expected string, received undefined"
+                             *         }
+                             *       ]
+                             *     }
+                             */
+                            error: {
+                                issues: {
+                                    code: string;
+                                    path: (string | number)[];
+                                    message?: string;
+                                }[];
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/report-cards/{id}/release": {
         parameters: {
             query?: never;
@@ -11813,6 +11956,40 @@ export interface paths {
                     content: {
                         "application/json": {
                             message: string;
+                        };
+                    };
+                };
+                /** @description Not an id, or what is on the card has changed since it was made */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example false */
+                            success: boolean;
+                            /**
+                             * @example {
+                             *       "name": "ZodError",
+                             *       "issues": [
+                             *         {
+                             *           "code": "invalid_type",
+                             *           "path": [
+                             *             "id"
+                             *           ],
+                             *           "message": "Invalid input: expected string, received undefined"
+                             *         }
+                             *       ]
+                             *     }
+                             */
+                            error: {
+                                issues: {
+                                    code: string;
+                                    path: (string | number)[];
+                                    message?: string;
+                                }[];
+                                name: string;
+                            };
                         };
                     };
                 };

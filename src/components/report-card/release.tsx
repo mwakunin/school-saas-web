@@ -13,8 +13,10 @@ import { TickList } from "../tick-list";
 import type { Row } from "./card-list";
 
 /** Lets the parents see report cards, once and for all. */
-export function Release({ rows, onRefused, onClose }: {
+export function Release({ rows, outdated, onRefused, onClose }: {
   rows: Row[];
+  /** Whose have to be made again first. */
+  outdated: Row[];
   /** Whoever it was refused for so far, while it goes on and also when it stops half way. */
   onRefused: (refused: Refused<Row>[]) => void;
   onClose: () => void;
@@ -63,6 +65,7 @@ export function Release({ rows, onRefused, onClose }: {
             prints with the code that shows it is genuine. This cannot be taken back.
           </p>
           <p>Only what has been saved is on a card, so ask the class teacher first whether they have finished.</p>
+          {outdated.length > 0 && <p>{`Not until they are made again: ${outdated.map(({ pupil }) => fullName(pupil)).join(", ")}.`}</p>}
           {missing("No comment from the class teacher", ({ card }) => !card.classTeacherComment)}
           {missing("No comment from the head", ({ card }) => !card.headComment)}
           <TickList
