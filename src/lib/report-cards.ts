@@ -4,13 +4,14 @@ import { answer } from "./api/answer";
 import { api } from "./api/client";
 import type { paths } from "./api/schema";
 import type { Level } from "./levels";
+import type { Term } from "./school";
 
 export const CARDS = ["report-cards"] as const;
 
 type Listed = paths["/report-cards"]["get"]["responses"][200]["content"]["application/json"][number];
 type Remarks = paths["/report-cards/{id}"]["patch"]["requestBody"]["content"]["application/json"];
 
-/** What a card said on the day it was made. The API leaves the shape of it to its reader. */
+/** What a card said on the day it was made, which can be made again until the parents have it. The API leaves the shape of it to its reader. */
 export interface CardSnapshot {
   student: { id: string; admissionNumber: string; name: string };
   class: { streamName: string; gradeLevelName: string };
@@ -34,6 +35,22 @@ export interface ReportCard extends Omit<Listed, "snapshot"> {
 export const cardsIn = (termId: string, of: { streamId: string } | { enrollmentId: string }) => queryOptions({
   queryKey: [...CARDS, termId, of],
   queryFn: async () => await answer(api.GET("/report-cards", { params: { query: { termId, ...of } } })) as unknown as ReportCard[],
+  // A mark, a name or the school's address can all put a card out of date, so
+  // whoever comes to the cards asks again.
+  staleTime: 0,
+});
+
+/**
+ * Whether results of a term are missing because marking was opened again. Until
+ * they are worked out again, no card is made and none goes to the parents.
+ */
+export const resultsMissing = ({ id, academicYearId }: Term) => queryOptions({
+  queryKey: [...CARDS, id, "missing"],
+  queryFn: async () => {
+    const terms = await answer(api.GET("/terms", { params: { query: { academicYearId } } }));
+    return terms.some(term => term.id === id && term.resultsClearedAt !== null);
+  },
+  staleTime: 0,
 });
 
 export function useCardsChanged() {

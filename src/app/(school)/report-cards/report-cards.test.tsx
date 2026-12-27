@@ -2,8 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { changesTo, daysOpen, daysProblem, openFor, openProblem, type ReportCard, stillTyped } from "@/lib/report-cards";
-import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
-import { schoolAnswers, signedIn, stream } from "@/test/school";
+import { comeBackLater, fakeApi, Leavable, show, spoken } from "@/test/fake-api";
+import { schoolAnswers, signedIn, stream, term } from "@/test/school";
 import { went } from "@/test/setup";
 
 import ReportCards from "./page";
@@ -29,6 +29,7 @@ const card = (pupil: string, over: Partial<ReportCard> = {}): ReportCard => ({
   finalisedBy: "me",
   finalisedAt: "2026-03-21T08:00:00Z",
   releasedAt: null,
+  isOutdated: false,
   snapshot: {
     student: { id: pupil, admissionNumber: `2024/${pupil}`, name: pupil },
     class: { streamName: "Blue", gradeLevelName: "Grade 4" },
@@ -52,6 +53,7 @@ const base = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -134,7 +136,7 @@ it("makes the cards of those with results, and says who was refused and who has 
   expect(await screen.findByText("No report cards are made for Grade 4 Blue in Term 1, 2026 yet.")).toBeTruthy();
   expect(await screen.findByText(/No results, so no report card: Chebet Rono/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
-  expect(screen.getByText(/never change once it is made/)).toBeTruthy();
+  expect(screen.getByText(/can be made again when a mark is put right/)).toBeTruthy();
   expect(screen.getByText(/1 assessment was finished after the results were worked out/)).toBeTruthy();
   expect(screen.getByText(/1 assessment is still being marked/)).toBeTruthy();
   expect(calls.some(call => call.to.startsWith("POST"))).toBe(false);
@@ -147,6 +149,152 @@ it("makes the cards of those with results, and says who was refused and who has 
     { enrollmentId: "e-a", termId: "t1" },
     { enrollmentId: "e-b", termId: "t1" },
   ]);
+});
+
+it("makes a card again when a mark was put right, and does not give it to the parents before that", async () => {
+  let cards = [card("a", { isOutdated: true, headComment: "Keep it up" }), card("b"), card("c", { isOutdated: true })];
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": () => list(cards),
+    "POST /report-cards/card-a/remake": () => {
+      cards = [{ ...cards[0]!, isOutdated: false }, ...cards.slice(1)];
+      return { status: 200, body: cards[0] };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  expect(await screen.findByText(/Something on 2 report cards has changed since they were made/)).toBeTruthy();
+  expect(screen.getAllByText("Changed since it was made.")).toHaveLength(2);
+  await user.click(screen.getByRole("button", { name: "Let the parents see them" }));
+  expect(screen.getByText("Not until they are made again: Amina Hassan, Chebet Rono.")).toBeTruthy();
+  expect(screen.getAllByRole("checkbox").map(tick => (tick as HTMLInputElement).labels?.[0]?.textContent)).toEqual(["Brian Otieno"]);
+  await user.click(screen.getByRole("button", { name: "Go back" }));
+
+  // Chebet has no results any more.
+  expect(await screen.findByText(/nothing to make it from again: Chebet Rono/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Make 1 report card again" }));
+  expect(screen.getByText(/What is written on the ones made already stays/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Make 1 report card again" }));
+  expect(await screen.findByText(/Something on 1 report card has changed since it was made/)).toBeTruthy();
+  expect(calls.filter(call => call.to.startsWith("POST")).map(call => call.to)).toEqual(["POST /report-cards/card-a/remake"]);
+  expect(box("Head’s comment, Amina Hassan").value).toBe("Keep it up");
+});
+
+it("makes the new and the changed ones in one go, and says who was refused", async () => {
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": list([card("b", { isOutdated: true })]),
+    "POST /report-cards/finalise": { status: 201, body: card("a") },
+    // Released from another computer meanwhile.
+    "POST /report-cards/card-b/remake": { status: 409, body: { message: "The parents have this report card already" } },
+  });
+  const { user } = show(<ReportCards />);
+  await user.click(await screen.findByRole("button", { name: "Make 1 report card, and 1 again" }));
+  // Nothing on it could be given out, so there is nothing to press for that.
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Make 1 report card, and 1 again" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("1 report card was not made:Brian Otieno: The parents have this report card already");
+  expect(calls.filter(call => call.to.startsWith("POST")).map(call => call.to)).toEqual(["POST /report-cards/finalise", "POST /report-cards/card-b/remake"]);
+});
+
+it("tells the class teacher that the head has to make it again", async () => {
+  fakeApi({ ...base, ...signedIn("teacher"), "GET /report-cards": list([card("a", { isOutdated: true })]) });
+  show(<ReportCards />);
+  expect(await screen.findByText(/It has to be made again before the parents can have it, which the head does\./)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /again/ })).toBeNull();
+  // They can go on writing meanwhile.
+  expect(box("Class teacher’s comment, Amina Hassan")).toBeTruthy();
+});
+
+it("makes and gives out nothing while results are missing", async () => {
+  let resultsClearedAt: string | null = "2026-03-22T08:00:00Z";
+  fakeApi({
+    ...base,
+    "GET /terms": () => list([term(1, { resultsClearedAt }), term(2)]),
+    "GET /report-cards": list([card("a"), card("b", { isOutdated: true })]),
+  });
+  const { user } = show(<Leavable><ReportCards /></Leavable>);
+  expect(await screen.findByText(/some results of Term 1, 2026 are missing\. Work them out again under/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Make/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+  // Writing on them goes on.
+  expect(box("Head’s comment, Amina Hassan")).toBeTruthy();
+
+  resultsClearedAt = null;
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+  expect(await screen.findByRole("button", { name: "Make 1 report card again" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Let the parents see them" })).toBeTruthy();
+  expect(screen.queryByText(/are missing/)).toBeNull();
+});
+
+it("says what came of making the cards although marking is opened again meanwhile", async () => {
+  let resultsClearedAt: string | null = null;
+  fakeApi({
+    ...base,
+    "GET /terms": () => list([term(1, { resultsClearedAt })]),
+    "POST /report-cards/finalise": ({ body }) => {
+      if ((body as { enrollmentId: string }).enrollmentId === "e-b")
+        return "nothing";
+      resultsClearedAt = "2026-03-22T08:00:00Z";
+      return { status: 422, body: { message: "Some results are missing" } };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.click(await screen.findByRole("button", { name: "Make 2 report cards" }));
+  await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
+  expect(await screen.findByText(/Work them out again under/)).toBeTruthy();
+  expect(screen.getByText(/Amina Hassan/).closest("li")?.textContent).toBe("Amina Hassan: Some results are missing");
+  expect(screen.getByText(/Some may be made\.$/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Make/ })).toBeNull();
+});
+
+it("gives out only what the head was shown, and asks afresh once any of it has changed", async () => {
+  let resultsClearedAt: string | null = null;
+  let cards = [card("a"), card("b"), card("c", { isOutdated: true })];
+  fakeApi({ ...base, "GET /terms": () => list([term(1, { resultsClearedAt })]), "GET /report-cards": () => list(cards) });
+  const { user } = show(<ReportCards />);
+  const ticks = () => screen.getAllByRole<HTMLInputElement>("checkbox").map(one => `${one.labels![0]!.textContent} ${one.checked}`);
+  await user.click(await screen.findByRole("button", { name: "Let the parents see them" }));
+  await user.click(screen.getByRole("checkbox", { name: "Brian Otieno" }));
+
+  // Another head makes the third again.
+  cards = cards.map(one => ({ ...one, isOutdated: false }));
+  comeBackLater(60_000);
+  await waitFor(() => expect(screen.queryByText(/Not until they are made again/)).toBeNull());
+  expect(ticks()).toEqual(["Amina Hassan true", "Brian Otieno false"]);
+
+  // Then marking is opened again, and the results are worked out.
+  resultsClearedAt = "2026-03-22T08:00:00Z";
+  comeBackLater(60_000);
+  expect(await screen.findByText(/changed while this was open/)).toBeTruthy();
+  resultsClearedAt = null;
+  comeBackLater(60_000);
+  await waitFor(() => expect(screen.queryByText(/some results of Term 1, 2026 are missing/)).toBeNull());
+  expect(screen.queryByRole("button", { name: /^Give the parents/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Go back" }));
+  await user.click(screen.getByRole("button", { name: "Let the parents see them" }));
+  expect(ticks()).toEqual(["Amina Hassan true", "Brian Otieno true", "Chebet Rono true"]);
+});
+
+it("says when it could not ask whether results are missing", async () => {
+  let down = false;
+  fakeApi({ ...base, "GET /terms": () => down ? { status: 500, body: {} } : list([term(1)]), "GET /report-cards": list([card("a")]) });
+  show(<ReportCards />);
+  await screen.findByLabelText("Head’s comment, Amina Hassan");
+  down = true;
+  comeBackLater(60_000);
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
+});
+
+it("asks again for the cards on coming back from working out the results", async () => {
+  let outdated = false;
+  fakeApi({ ...base, "GET /report-cards": () => list([card("a", { isOutdated: outdated })]) });
+  const { user } = show(<Leavable><ReportCards /></Leavable>);
+  await screen.findByLabelText("Head’s comment, Amina Hassan");
+  outdated = true;
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+  expect(await screen.findByText("Changed since it was made.")).toBeTruthy();
 });
 
 it("has the class teacher write the days and their comment, and keeps them until they are saved", async () => {

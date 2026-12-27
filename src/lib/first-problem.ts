@@ -4,6 +4,11 @@
  * field that complains is above the screen.
  */
 export function toFirstProblem(within: HTMLElement | null) {
+  const from = document.activeElement;
   // By the next frame the fields that were just checked say what is wrong with them.
-  requestAnimationFrame(() => within?.querySelector<HTMLElement>("[aria-invalid]")?.focus());
+  requestAnimationFrame(() => {
+    // Unless somebody was quicker, and is typing in one already.
+    if (document.activeElement === from || document.activeElement === document.body)
+      within?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  });
 }

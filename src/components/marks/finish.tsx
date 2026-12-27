@@ -39,7 +39,7 @@ export function OpenAgain({ marked, subject, onDone }: { marked: Marked; subject
   });
   return (
     <FormCard title="Open it again" action="Open it again" doing="Opening…" undo pending={open.isPending} error={open.error} onSubmit={() => open.mutate()} onCancel={onDone}>
-      <p>{`The term’s ${subject} results are taken down for every class, for parents too, until the head works them out again. Report cards made already stay as they are.`}</p>
+      <p>{`The term’s ${subject} results are taken down for every class, for parents too, until the head works them out again. Report cards the parents have stay as they are. The others can be made again after that.`}</p>
     </FormCard>
   );
 }

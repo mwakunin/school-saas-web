@@ -20,8 +20,8 @@ export default function SchoolDetails() {
       <div className="space-y-1">
         <PageTitle>School details</PageTitle>
         <p className="max-w-prose text-muted-foreground">
-          What is printed at the top of report cards, certificates and receipts. Ones already finalised keep what they
-          were printed with.
+          What is printed at the top of report cards, certificates and receipts. Report cards the parents have, and
+          certificates, keep what they were printed with.
         </p>
       </div>
       {school.data ? <Edit school={school.data} /> : <Waiting query={school} />}
@@ -94,7 +94,7 @@ function Edit({ school }: { school: Details }) {
             <TextField label="Email" type="email" value={email} onChange={e => type({ email: e.target.value })} problem={tried && emailProblem} />
             <Tick
               label="Show each pupil’s position in class"
-              hint="On report cards finalised from now on, and to parents. Without it, no position is worked out for anybody to see."
+              hint="On the parents’ own pages, and on report cards that are made, or made again, after you save this. Without it, no position is worked out for anybody to see."
               checked={showsPositions}
               onChange={e => type({ showsPositions: e.target.checked })}
             />

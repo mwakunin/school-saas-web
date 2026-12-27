@@ -151,7 +151,11 @@ function MadeCard({ term, card }: { term: Term; card: ReportCard }) {
     <section aria-label={title} className="space-y-2">
       <h2>{title}</h2>
       <p className="flex flex-wrap gap-x-5 gap-y-1">
-        <span className="text-muted-foreground">{card.releasedAt ? `With the parents since ${onDay(card.releasedAt)}` : "Not with the parents yet"}</span>
+        <span className="text-muted-foreground">
+          {card.releasedAt
+            ? `With the parents since ${onDay(card.releasedAt)}`
+            : `Not with the parents yet${card.isOutdated ? ". Something on it has changed since it was made" : ""}`}
+        </span>
         <PlainLink href={cardFile(card.id)} target="_blank">Print it</PlainLink>
       </p>
       <details>
