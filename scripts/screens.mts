@@ -210,6 +210,11 @@ if (jobs.length === 0) {
   process.exit(1);
 }
 
+if (!(Number.isInteger(Number(AT_ONCE)) && Number(AT_ONCE) > 0)) {
+  console.error(`AT_ONCE is how many screens to look at together, so it cannot be "${AT_ONCE}".`);
+  process.exit(1);
+}
+
 mkdirSync("screenshots", { recursive: true });
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const wrong: string[] = [];
