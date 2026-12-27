@@ -41,6 +41,10 @@ export function useSubjectsChanged() {
   return () => client.invalidateQueries({ queryKey: SUBJECTS });
 }
 
+/** The subjects one class has. */
+export const taughtIn = (all: Subject[], { gradeLevelId }: { gradeLevelId: string }) =>
+  all.filter(subject => !subject.gradeLevelId || subject.gradeLevelId === gradeLevelId);
+
 /** The words of a strand without the mark that says it is only an example. */
 export const titleOf = (strand: Pick<Strand, "title">) => strand.title.replace(/\s*\(placeholder\)\s*$/i, "");
 

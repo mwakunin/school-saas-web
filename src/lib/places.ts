@@ -31,6 +31,7 @@ export const SECTIONS: { name: string; places: Place[] }[] = [
   {
     name: "Learning",
     places: [
+      { href: "/marks", label: "Marks", roles: TEACHING },
       { href: "/subjects", label: "Subjects", roles: TEACHING },
     ],
   },

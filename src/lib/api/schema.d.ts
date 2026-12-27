@@ -3078,6 +3078,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/streams/{id}/roll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who was in a class during a term
+         * @description Everybody placed in it on any day of the term, whoever has left since included: marks, results and report cards are theirs too. `GET /students` answers who is in it today.
+         */
+        get: {
+            parameters: {
+                query: {
+                    termId: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description By family name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            enrollmentId: string;
+                            /** Format: uuid */
+                            studentId: string;
+                            admissionNumber: string;
+                            givenName: string;
+                            middleNames: string | null;
+                            familyName: string;
+                            startedOn: string;
+                            endedOn: string | null;
+                        }[];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Validation error */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example false */
+                            success: boolean;
+                            /**
+                             * @example {
+                             *       "name": "ZodError",
+                             *       "issues": [
+                             *         {
+                             *           "code": "invalid_type",
+                             *           "path": [
+                             *             "termId"
+                             *           ],
+                             *           "message": "Invalid input: expected string, received undefined"
+                             *         }
+                             *       ]
+                             *     }
+                             */
+                            error: {
+                                issues: {
+                                    code: string;
+                                    path: (string | number)[];
+                                    message?: string;
+                                }[];
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/students/import": {
         parameters: {
             query?: never;
@@ -10196,7 +10317,161 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct how an assessment was set up
+         * @description Its name, kind, total, weight and day, while parents cannot see it yet. The total cannot go below a mark already entered.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            /** @description What changes */
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @enum {string} */
+                        kind?: "exam" | "cat" | "project" | "practical" | "observation" | "national";
+                        maxScore?: number | null;
+                        weight?: number | null;
+                        /** Format: date */
+                        administeredOn?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The assessment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            schoolId: string;
+                            /** Format: uuid */
+                            termId: string;
+                            /** Format: uuid */
+                            learningAreaId: string;
+                            /** Format: uuid */
+                            streamId: string | null;
+                            title: string;
+                            kind: string;
+                            maxScore: number | null;
+                            weight: string | null;
+                            administeredOn: string | null;
+                            createdBy: string | null;
+                            /** Format: date-time */
+                            publishedAt: string | null;
+                            scores: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                schoolId: string;
+                                /** Format: uuid */
+                                assessmentId: string;
+                                /** Format: uuid */
+                                enrollmentId: string;
+                                /** Format: uuid */
+                                competencyId: string | null;
+                                rawScore: string | null;
+                                /** @enum {string|null} */
+                                level: "below_expectation" | "approaching" | "meeting" | "exceeding" | null;
+                                isAbsent: boolean;
+                                comment: string | null;
+                                enteredBy: string | null;
+                                /** Format: date-time */
+                                enteredAt: string;
+                            }[];
+                            isPublished: boolean;
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description The assessment is published; unpublish it before changing it */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Validation error, or a total the marks already entered do not fit */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @example false */
+                            success: boolean;
+                            /**
+                             * @example {
+                             *       "name": "ZodError",
+                             *       "issues": [
+                             *         {
+                             *           "code": "custom",
+                             *           "path": [],
+                             *           "message": "Nothing to change"
+                             *         }
+                             *       ]
+                             *     }
+                             */
+                            error: {
+                                issues: {
+                                    code: string;
+                                    path: (string | number)[];
+                                    message?: string;
+                                }[];
+                                name: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/assessments/{id}/scores": {
@@ -10983,6 +11258,8 @@ export interface paths {
             parameters: {
                 query: {
                     termId: string;
+                    streamId?: string;
+                    enrollmentId?: string;
                     releasedOnly?: string;
                 };
                 header?: never;
@@ -12408,6 +12685,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            userId: string;
                             name: string;
                             roles: ("admin" | "bursar" | "teacher" | "guardian")[];
                             school: {
