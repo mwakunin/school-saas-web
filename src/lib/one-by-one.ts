@@ -9,9 +9,10 @@ export interface Refused<T> {
 /**
  * Does something for each, one at a time, and carries on past one the API
  * refuses. A lost connection, or being signed out, stops it: what was done
- * stays done, so starting again has only the rest to do.
+ * stays done, so starting again has only the rest to do. `onEach` hears how far
+ * it is and who was refused so far, which is all that is known when it stops.
  */
-export async function oneByOne<T>(all: T[], act: (one: T) => Promise<unknown>, onDone: (count: number) => void): Promise<Refused<T>[]> {
+export async function oneByOne<T>(all: T[], act: (one: T) => Promise<unknown>, onEach: (count: number, refused: Refused<T>[]) => void): Promise<Refused<T>[]> {
   const refused: Refused<T>[] = [];
   for (const [before, one] of all.entries()) {
     try {
@@ -22,7 +23,7 @@ export async function oneByOne<T>(all: T[], act: (one: T) => Promise<unknown>, o
         throw error;
       refused.push({ one, why: error.message });
     }
-    onDone(before + 1);
+    onEach(before + 1, [...refused]);
   }
   return refused;
 }

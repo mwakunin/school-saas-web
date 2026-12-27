@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ClassChoice } from "@/components/class-choice";
 import { TextBox } from "@/components/field";
@@ -107,14 +107,22 @@ function Issue({ of, term, ready, onDone }: Finishing & { ready: OnRoll[]; onDon
   const [out, setOut] = useState<ReadonlySet<string>>(() => new Set(ready.filter(pupil => leftEarly(pupil, { term })).map(pupil => pupil.enrollmentId)));
   const [comment, setComment] = useState("");
   const [count, setCount] = useState(0);
+  const soFar = useRef<{ count: number; left: Refused<OnRoll>[] }>({ count: 0, left: [] });
   const going = ready.filter(pupil => !out.has(pupil.enrollmentId));
 
   const issue = useMutation({
     mutationFn: () => oneByOne(going, ({ enrollmentId }) => answer(api.POST("/transition-certificates", {
       body: { enrollmentId, termId: term.id, headComment: comment.trim() || undefined },
-    })), setCount),
-    onSuccess: left => onDone({ issued: going.length - left.length, left }),
-    onSettled: changed,
+    })), (count, left) => {
+      soFar.current = { count, left };
+      setCount(count);
+    }),
+    // Also after it stopped half way: those it got to have theirs, or were refused.
+    onSettled: () => {
+      const { count, left } = soFar.current;
+      onDone({ issued: count - left.length, left });
+      return changed();
+    },
   });
 
   return (
@@ -125,8 +133,9 @@ function Issue({ of, term, ready, onDone }: Finishing & { ready: OnRoll[]; onDon
       pending={issue.isPending}
       ready={going.length > 0}
       error={issue.error}
-      unsure="Some may be issued. The list below shows who has theirs."
+      unsure="The last one it tried may be issued already. The list below shows who has theirs."
       onSubmit={() => {
+        soFar.current = { count: 0, left: [] };
         setCount(0);
         issue.mutate();
       }}

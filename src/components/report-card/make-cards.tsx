@@ -29,11 +29,11 @@ export function MakeCards({ term, of, without }: { term: Term; of: SchoolClass; 
 
   const make = useMutation({
     mutationFn: (pupils: OnRoll[]) => oneByOne(pupils, ({ enrollmentId }) =>
-      answer(api.POST("/report-cards/finalise", { body: { enrollmentId, termId: term.id } })), setCount),
-    onSuccess: (left) => {
-      setRefused(left);
-      setOpen(false);
-    },
+      answer(api.POST("/report-cards/finalise", { body: { enrollmentId, termId: term.id } })), (count, refused) => {
+      setCount(count);
+      setRefused(refused);
+    }),
+    onSuccess: () => setOpen(false),
     onSettled: changed,
   });
 
@@ -73,6 +73,7 @@ export function MakeCards({ term, of, without }: { term: Term; of: SchoolClass; 
               unsure="Some may be made. Press again for the rest."
               onSubmit={() => {
                 setCount(0);
+                setRefused([]);
                 make.mutate(ready);
               }}
               onCancel={() => setOpen(false)}

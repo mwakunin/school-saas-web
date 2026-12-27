@@ -86,7 +86,7 @@ function Found({ q }: { q: string }) {
         </div>
       )}
 
-      {!found.data
+      {!found.data || (found.isPlaceholderData && total === 0)
         ? <Waiting query={found} />
         : total === 0
           ? <p role="status">{q ? `No pupil matches “${q}”. Try one name on its own, or only the last digits of the admission number.` : "No pupils to show."}</p>

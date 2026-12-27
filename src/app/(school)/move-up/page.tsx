@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ClassChoice } from "@/components/class-choice";
 import { TextField } from "@/components/field";
 import { FormCard } from "@/components/form-card";
-import { PageTitle, Waiting } from "@/components/page-states";
+import { PageTitle, Stale, Waiting } from "@/components/page-states";
 import { Refusals } from "@/components/refusals";
 import { TextLink } from "@/components/text-link";
 import { TickList } from "@/components/tick-list";
@@ -56,10 +56,11 @@ function Choose({ shape }: { shape: SchoolShape }) {
         />
       </div>
       {done && <Outcome {...done} />}
+      <Stale query={pupils} />
       {from && (!pupils.data
         ? <Waiting query={pupils} />
         : pupils.data.length === 0
-          ? !done && <p role="status">{`Nobody is in ${from.name}, ${from.year} now.`}</p>
+          ? !done?.moved && <p role="status">{`Nobody is in ${from.name}, ${from.year} now.`}</p>
           : <Going key={from.id} from={from} pupils={pupils.data} shape={shape} onDone={setDone} />)}
     </>
   );
@@ -89,6 +90,7 @@ function Going({ from, pupils, shape, onDone }: {
   const [chosen, setChosen] = useState(last ? FINISHED : next[0]?.id ?? "");
   const [staying, setStaying] = useState<ReadonlySet<string>>(new Set());
   const [count, setCount] = useState(0);
+  const soFar = useRef<{ count: number; left: Refused<Listed>[] }>({ count: 0, left: [] });
   const target = shape.classes.find(one => one.id === chosen);
   const finished = chosen === FINISHED;
 
@@ -100,13 +102,21 @@ function Going({ from, pupils, shape, onDone }: {
 
   const going = pupils.filter(pupil => !staying.has(pupil.id));
   const move = useMutation({
-    mutationFn: () => moveUp({ pupils: going, goal: finished ? { finished: true } : { into: chosen }, on, onMoved: setCount }),
-    onSuccess: left => onDone({
-      moved: going.length - left.length,
-      to: finished ? "finished here" : `moved into ${target!.name}, ${target!.year}`,
-      left,
+    mutationFn: () => moveUp({
+      pupils: going,
+      goal: finished ? { finished: true } : { into: chosen },
+      on,
+      onEach: (count, left) => {
+        soFar.current = { count, left };
+        setCount(count);
+      },
     }),
-    onSettled: changed,
+    // Also after it stopped half way: those it got to were moved or refused all the same.
+    onSettled: () => {
+      const { count, left } = soFar.current;
+      onDone({ moved: count - left.length, to: finished ? "finished here" : `moved into ${target!.name}, ${target!.year}`, left });
+      return changed();
+    },
   });
 
   if (!last && next.length === 0) {
@@ -136,8 +146,9 @@ function Going({ from, pupils, shape, onDone }: {
       pending={move.isPending}
       ready={!dayProblem && going.length > 0}
       error={move.error}
-      unsure="Some may have been moved. The list below shows who is left."
+      unsure="The last pupil it tried may be done already. The list below shows who is left."
       onSubmit={() => {
+        soFar.current = { count: 0, left: [] };
         setCount(0);
         move.mutate();
       }}
@@ -152,11 +163,12 @@ function Going({ from, pupils, shape, onDone }: {
                   {" first."}
                 </p>
               )
-            : <ClassChoice label="Into" classes={next} value={chosen} onChange={e => setChosen(e.target.value)} />}
+            : <ClassChoice label="Into" classes={next} value={chosen} disabled={move.isPending} onChange={e => setChosen(e.target.value)} />}
           <TextField
             label={finished ? "Last day here" : "First day in the new class"}
             type="date"
             value={on}
+            disabled={move.isPending}
             onChange={e => setDay(e.target.value)}
             problem={tried && dayProblem}
           />
