@@ -162,6 +162,7 @@ it("gives a teacher of another class the cards to read and print, and nothing to
   show(<ReportCards />);
   const waiting = within(await screen.findByRole("table", { name: "Not with the parents yet, Grade 4 Blue" }));
   expect(waiting.getByRole("link", { name: spoken("Print the report card of Amina Hassan") }).getAttribute("href")).toBe("/api/report-cards/card-a/pdf");
+  expect(screen.getByText(/prints with NOT RELEASED across it/)).toBeTruthy();
   expect(screen.getByRole("table", { name: "With the parents, Grade 4 Blue" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Print all 2" }).getAttribute("href")).toBe("/api/report-cards/pdf?termId=t1&streamId=4b");
   expect(screen.queryByRole("textbox")).toBeNull();
