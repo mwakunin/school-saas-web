@@ -3,7 +3,7 @@ import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { answer } from "./api/answer";
 import { api } from "./api/client";
 import type { paths } from "./api/schema";
-import { type Strand, titleOf } from "./curriculum";
+import { type Strand, type Subject, taughtIn, titleOf } from "./curriculum";
 import { type Level, LEVELS, levelNamed } from "./levels";
 import { PUPILS } from "./register";
 
@@ -26,13 +26,19 @@ export const KINDS: Record<Kind, string> = {
   national: "National assessment",
 };
 
-/** A term's assessments in one class, with those set for a whole grade. */
+/** A term's assessments in one class, with all that are set for a whole grade. */
 export const assessmentsOf = (termId: string, streamId: string) => queryOptions({
   queryKey: [...MARKS, "term", termId],
   queryFn: () => answer(api.GET("/assessments", { params: { query: { termId } } })),
   select: (all: Assessment[]) => all.filter(one => one.streamId === streamId || one.streamId === null),
   enabled: Boolean(termId),
 });
+
+/** Those among them that a class sits. One for a whole grade does not say which grade, but its subject may. */
+export function satIn(of: { gradeLevelId: string }, all: Assessment[], subjects: Subject[]): Assessment[] {
+  const taught = new Set(taughtIn(subjects, of).map(({ id }) => id));
+  return all.filter(one => one.streamId || taught.has(one.learningAreaId));
+}
 
 export const assessmentOf = (id: string) => queryOptions({
   queryKey: [...MARKS, "one", id],
