@@ -173,11 +173,12 @@ function Going({ from, pupils, shape, onDone }: {
                   {" first."}
                 </p>
               )
-            : <ClassChoice label="Into" classes={next} value={chosen} onChange={e => setChosen(e.target.value)} />}
+            : <ClassChoice label="Into" classes={next} value={chosen} disabled={move.isPending} onChange={e => setChosen(e.target.value)} />}
           <TextField
             label={finished ? "Last day here" : "First day in the new class"}
             type="date"
             value={on}
+            disabled={move.isPending}
             onChange={e => setDay(e.target.value)}
             problem={tried && dayProblem}
           />
