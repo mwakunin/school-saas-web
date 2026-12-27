@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Nothing here publishes anything, so the token can do nothing but read.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to commit SHAs, not tags, as in the API's repository: a
+# tag can be pointed at something else. The comment says which release each is.
+jobs:
+  check:
+    name: lint, typecheck, test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  image:
+    name: docker image builds
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t school-web:ci .
+
+      - name: The image serves the sign-in page
+        run: |
+          docker run -d --name web-smoke -p 3000:3000 school-web:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:3000/sign-in | grep -q "Sign in"; then
+              docker rm -f web-smoke >/dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs web-smoke >&2
+          exit 1
