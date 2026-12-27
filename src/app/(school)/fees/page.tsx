@@ -13,7 +13,7 @@ import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { copyFees, extrasOf, FEES, feeSheet, type FeeSheet, feesFor } from "@/lib/fees";
 import { shillings } from "@/lib/money";
-import { type Grade, STAY, type Stay, type Term } from "@/lib/school";
+import { classesIn, type Grade, STAY, type Stay, type Term } from "@/lib/school";
 
 const STAYS = Object.keys(STAY) as Stay[];
 
@@ -45,7 +45,7 @@ export default function Fees() {
         : (
             <>
               <TermChoice terms={terms} term={term} choose={choose} />
-              {fees.data.length === 0 && <CopyFees to={term} terms={terms} />}
+              <CopyFees key={term.id} to={term} terms={terms} sheets={fees.data} taught={classesIn(shape.data, term.academicYearId).map(one => one.gradeLevelId)} />
               <Sheets sheets={fees.data} grades={shape.data.grades} term={term} />
               <p><TextLink href={`/bills?term=${term.id}`}>{`Raise the bills for ${term.name}`}</TextLink></p>
             </>
@@ -85,8 +85,11 @@ function Sheets({ sheets, grades, term }: { sheets: FeeSheet[]; grades: Grade[];
   );
 }
 
-/** A new term usually charges what the last one did. */
-function CopyFees({ to, terms }: { to: Term; terms: Term[] }) {
+/**
+ * A new term usually charges what the last one did. It stays until every grade
+ * with a class has fees, so copying that stopped half way can go on from there.
+ */
+function CopyFees({ to, terms, sheets, taught }: { to: Term; terms: Term[]; sheets: FeeSheet[]; taught: string[] }) {
   const client = useQueryClient();
   const others = terms.filter(term => term.id !== to.id);
   const [from, setFrom] = useState(others[terms.indexOf(to)]?.id ?? others[0]?.id ?? "");
@@ -95,22 +98,37 @@ function CopyFees({ to, terms }: { to: Term; terms: Term[] }) {
     mutationFn: async () => {
       const [source, target] = await Promise.all([from, to.id].map(termId =>
         answer(api.GET("/fee-structures", { params: { query: { termId } } }))));
-      await copyFees(source!, target!, to.id);
-      return source!.length;
+      return copyFees(source!, target!, to.id);
     },
     onSettled: () => client.invalidateQueries({ queryKey: FEES }),
   });
 
-  if (others.length === 0)
+  const unset = sheets.length === 0 || taught.some(grade => !sheets.some(sheet => sheet.gradeLevelId === grade));
+  if (others.length === 0 || !(unset || copy.error || copy.isPending))
     return null;
 
   return (
     <section className="max-w-xl space-y-3 border-2 border-primary p-5">
-      <h2>{`${to.name} has no fees yet`}</h2>
-      <Choice label="Copy them from" value={from} onChange={event => setFrom(event.target.value)} disabled={copy.isPending}>
+      <h2>{sheets.length === 0 ? `${to.name} has no fees yet` : `Some fees for ${to.name} are not set yet`}</h2>
+      {sheets.length > 0 && <p>Fees that are set below stay as they are. Copying fills in the rest.</p>}
+      <Choice
+        label="Copy them from"
+        value={from}
+        disabled={copy.isPending}
+        onChange={(event) => {
+          setFrom(event.target.value);
+          copy.reset();
+        }}
+      >
         {others.map(term => <option key={term.id} value={term.id}>{term.name}</option>)}
       </Choice>
-      {copy.data === 0 && <p role="status">That term has none either. Choose another, or set them below.</p>}
+      {copy.data !== undefined && (
+        <p role="status">
+          {copy.data === 0
+            ? "That term has none to give. Choose another, or set them below."
+            : "Copied. The grades still without fees have none in that term. Choose another, or set them below."}
+        </p>
+      )}
       <SaveProblem error={copy.error} />
       <Button onClick={() => copy.mutate()} busy={copy.isPending && "Copying…"}>Copy the fees</Button>
     </section>

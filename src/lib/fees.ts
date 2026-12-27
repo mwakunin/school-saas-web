@@ -25,13 +25,15 @@ export const extrasOf = (sheet: FeeSheet | undefined) => sheet?.items.filter(ite
 /**
  * Gives one term the fees of another, a grade at a time. A grade that has its
  * own by now keeps them, so stopping half way and starting again is safe.
+ * Answers how many it gave.
  */
-export async function copyFees(from: FeeSheet[], to: FeeSheet[], termId: string): Promise<void> {
+export async function copyFees(from: FeeSheet[], to: FeeSheet[], termId: string): Promise<number> {
+  let given = 0;
   for (const sheet of from) {
     const stay = sheet.boardingStatus as Stay;
     if (sheet.items.length === 0 || feeSheet(to, sheet.gradeLevelId, stay))
       continue;
-    await unlessThere(answer(api.POST("/fee-structures", {
+    const added = await unlessThere(answer(api.POST("/fee-structures", {
       body: {
         termId,
         gradeLevelId: sheet.gradeLevelId,
@@ -39,5 +41,8 @@ export async function copyFees(from: FeeSheet[], to: FeeSheet[], termId: string)
         items: sheet.items.map(({ name, amountCents, isOptional }) => ({ name, amountCents, isOptional })),
       },
     })));
+    if (added)
+      given++;
   }
+  return given;
 }
