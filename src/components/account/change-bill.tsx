@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-import { type Bill, termName } from "@/lib/account";
+import { type Bill, CORRECTING, termName } from "@/lib/account";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { extrasOf, feesFor } from "@/lib/fees";
@@ -27,6 +27,7 @@ export function ChangeBill({ bill, gradeName, onDone }: { bill: Bill; gradeName:
   useEffect(() => heading.current?.focus(), []);
 
   const add = useMutation({
+    mutationKey: CORRECTING,
     mutationFn: (line: { description: string; amountCents: number }) =>
       answer(api.POST("/invoices/{id}/lines", { params: { path: { id: bill.id } }, body: line })),
     onSuccess: onDone,

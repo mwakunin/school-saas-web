@@ -79,6 +79,12 @@ function Found({ q }: { q: string }) {
           {Object.entries(SHOWN).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </Choice>
       </div>
+      {!shape.data && shape.error && (
+        <div>
+          <p>The classes could not be loaded, so there are none to choose from.</p>
+          <Waiting query={shape} />
+        </div>
+      )}
 
       {!found.data
         ? <Waiting query={found} />
