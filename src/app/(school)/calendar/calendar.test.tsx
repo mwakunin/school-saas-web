@@ -1,0 +1,92 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+
+import { fakeApi, show, spoken } from "@/test/fake-api";
+import { shape } from "@/test/school";
+
+import Calendar from "./page";
+
+const member = (userId: string, name: string, role: string, isActive = true) =>
+  ({ id: `m-${userId}-${role}`, userId, name, email: null, role, isActive, createdAt: "2026-01-01T00:00:00Z" });
+const STAFF = {
+  "GET /memberships": {
+    status: 200,
+    body: [member("u1", "Faith Rotich", "teacher"), member("u1", "Faith Rotich", "admin"), member("u2", "Gone Away", "teacher", false), member("u3", "A Parent", "guardian")],
+  },
+};
+const YEAR_27 = { id: "y27", schoolId: "s", year: 2027, isCurrent: false };
+
+it("copies the days a year on, the classes, and only teachers who are still here", async () => {
+  let years: unknown[] = shape["GET /academic-years"].body;
+  const calls = fakeApi({
+    ...shape,
+    ...STAFF,
+    "GET /academic-years": () => ({ status: 200, body: years }),
+    "GET /streams": { status: 200, body: shape["GET /streams"].body.map(one => ({ ...one as object, classTeacherId: (one as { id: string }).id === "c1" ? "u1" : "u2" })) },
+    "POST /academic-years": () => {
+      years = [YEAR_27, ...years];
+      return { status: 201, body: YEAR_27 };
+    },
+    // An earlier try got as far as the first term.
+    "POST /terms": ({ body }) => (body as { number: number }).number === 1 ? { status: 409, body: { message: "There already" } } : { status: 201, body: {} },
+    "POST /streams": { status: 201, body: {} },
+  });
+  const { user } = show(<Calendar />);
+  await user.click(await screen.findByRole("button", { name: "Set up 2027" }));
+  await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Set up 2027" }));
+  await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+
+  const sent = (to: string) => calls.filter(call => call.to === to).map(call => call.body);
+  expect(sent("POST /academic-years")).toEqual([{ year: 2027 }]);
+  expect(sent("POST /terms")).toEqual([
+    { academicYearId: "y27", number: 1, startsOn: "2027-01-04", endsOn: "2027-04-02" },
+    { academicYearId: "y27", number: 2, startsOn: "2027-04-26", endsOn: "2027-07-30" },
+    { academicYearId: "y27", number: 3, startsOn: "2027-08-23", endsOn: "2027-10-29" },
+  ]);
+  expect(sent("POST /streams")).toEqual([
+    { academicYearId: "y27", gradeLevelId: "g1", name: "Blue", classTeacherId: "u1" },
+    { academicYearId: "y27", gradeLevelId: "g2", name: "East" },
+  ]);
+  expect(screen.getByLabelText<HTMLSelectElement>("Year").value).toBe("y27");
+});
+
+it("will not let a term start before the last one ends", async () => {
+  const calls = fakeApi({ ...shape, ...STAFF });
+  const { user } = show(<Calendar />);
+  await user.click(await screen.findByRole("button", { name: spoken("Change the days of term 2") }));
+  await user.clear(screen.getByLabelText("First day"));
+  await user.type(screen.getByLabelText("First day"), "2026-04-01");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.getByText("This starts before term 1 ends.")).toBeTruthy();
+  expect(calls.some(call => call.to.startsWith("PATCH"))).toBe(false);
+});
+
+it("moves the school to a term of another year, and to the year with it", async () => {
+  const calls = fakeApi({
+    ...shape,
+    ...STAFF,
+    "GET /academic-years": { status: 200, body: [YEAR_27, ...shape["GET /academic-years"].body] },
+    "GET /terms": {
+      status: 200,
+      body: [...shape["GET /terms"].body, { id: "t27", schoolId: "s", academicYearId: "y27", number: 1, startsOn: "2027-01-04", endsOn: "2027-04-02", isCurrent: false }],
+    },
+    "PATCH /academic-years/y27": { status: 200, body: {} },
+    "PATCH /terms/t27": { status: 200, body: {} },
+  });
+  window.history.replaceState(null, "", "/calendar?year=y27");
+  const { user } = show(<Calendar />);
+  await user.click(await screen.findByRole("button", { name: spoken("Move to this term, Term 1, 2027") }));
+  await user.click(screen.getByRole("button", { name: "Move to Term 1, 2027" }));
+  await waitFor(() => expect(calls.filter(call => call.to.startsWith("PATCH")).map(call => call.to)).toEqual(["PATCH /academic-years/y27", "PATCH /terms/t27"]));
+});
+
+it("puts one person in charge of a class, offered once however many roles they have", async () => {
+  const calls = fakeApi({ ...shape, ...STAFF, "PATCH /streams/c1": { status: 200, body: {} } });
+  const { user } = show(<Calendar />);
+  await user.click(await screen.findByRole("button", { name: spoken("Change Grade 1 Blue") }));
+  const teacher = screen.getByLabelText("Class teacher");
+  expect(within(teacher).getAllByRole("option").map(option => option.textContent)).toEqual(["Nobody yet", "Faith Rotich"]);
+  await user.selectOptions(teacher, "Faith Rotich");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.find(call => call.to === "PATCH /streams/c1")?.body).toEqual({ name: "Blue", classTeacherId: "u1" }));
+});
