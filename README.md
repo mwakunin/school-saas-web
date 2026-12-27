@@ -1,10 +1,19 @@
 # school-saas-web
 
-A Next.js app for a school's bursar and head: what each class owes, one pupil's
-account, the M-Pesa payments nobody has claimed, fee reminders, and loading the
-register from a spreadsheet. It has no database and no secrets. Everything it
-shows and does goes through the API, [`school-saas-api`](https://github.com/mwakunin/school-saas-api),
+A Next.js app for everybody who uses the system. It has no database and no
+secrets. Everything it shows and does goes through the API, [`school-saas-api`](https://github.com/mwakunin/school-saas-api),
 with the same session cookie.
+
+| Who | What they do here | Where |
+| --- | --- | --- |
+| Bursar | Fees and bills, payments, the M-Pesa queue, reminders, the register | a school's address |
+| Teacher | Marks, results, report cards, subjects | a school's address |
+| Head | All of that, and terms and classes, staff, certificates, the school's details, its M-Pesa number, the history | a school's address |
+| Parent | Their own children's fees, results and report cards | a school's address |
+| Operator | Adding schools, suspending them, inviting a head | `/platform` on the root domain |
+| Anybody holding a printed document | Checking that it is genuine | `/verify/...` on the root domain |
+
+`src/lib/places.ts` lists a school's pages and who each one is for.
 
 ## Running it
 
@@ -21,7 +30,18 @@ pnpm dev                  # http://demo.localhost:3000
 ```
 
 Open it at a school's address, such as `http://demo.localhost:3000`. There is
-no school at `http://localhost:3000`, so it has nothing to show there.
+no school at `http://localhost:3000`, only the operator's pages at `/platform`
+and the check of a printed document.
+
+Parents sign in with a code sent to their phone. Without an Africa's Talking
+account, the API in development prints the code instead of sending it.
+
+No page and no endpoint makes somebody an operator. It is done by hand, on the
+database, to an account that exists:
+
+```sql
+UPDATE "user" SET role = 'superadmin' WHERE email = '...';
+```
 
 The API must have `BETTER_AUTH_URL=http://localhost:3000`, or it refuses to
 sign anybody in from this address. That setting is the address people open, not
@@ -37,7 +57,10 @@ pnpm screens              # opens every screen in Chromium at two sizes
 
 `pnpm screens` needs both servers and the demo school. It saves pictures in
 `screenshots/` and fails on anything axe finds, on a page wider than the phone,
-and on text nobody could see. It sends nothing.
+and on text nobody could see. It sends nothing. `ONLY=marks` opens the ones
+with that in their name, and `AT_ONCE=4` more of them side by side. The
+operator's pages need `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`, and the check of
+a document needs the code of one in `DOCUMENT`.
 
 After a change to the API's routes, run `pnpm codegen` with the API running, and
 commit `src/lib/api/schema.d.ts`. If the API is not on port 9999, put `API_URL=`
@@ -58,9 +81,12 @@ servers, and pass on the `Host` header, which is how the API knows the school:
 | --- | --- |
 | `/api/auth/*` | the API, as it is |
 | `/api/*` | the API, without the `/api` |
-| `/verify/*` | the API, as it is. The QR codes on printed documents open this |
 | `/webhooks/*` | the API, as it is, if Safaricom calls this domain |
 | anything else | this app |
+
+The QR codes on printed documents open `/verify/...` on the root domain, which is
+a page of this app like the others. So the root domain needs the same rules as
+the schools' addresses.
 
 With Caddy, that is:
 
@@ -74,9 +100,6 @@ example.co.ke, *.example.co.ke {
 		reverse_proxy api:9999
 	}
 	handle_path /api/* {
-		reverse_proxy api:9999
-	}
-	handle /verify/* {
 		reverse_proxy api:9999
 	}
 	handle /webhooks/* {

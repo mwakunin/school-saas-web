@@ -7,6 +7,10 @@
  *   pnpm seed:demo, pnpm dev in the API, and pnpm dev here, then
  *   pnpm screens
  *
+ * The operator's pages want OPERATOR_EMAIL and OPERATOR_PASSWORD: the seed
+ * forgets the password it makes. The check of a printed document wants the
+ * code of one, in DOCUMENT. Both are left out otherwise.
+ *
  * ONLY=mpesa runs the screens with that in their name, and AT_ONCE=4 more of
  * them side by side.
  *
@@ -22,7 +26,13 @@ const {
   CHROMIUM = "/usr/bin/chromium",
   AT_ONCE = "2",
   ONLY,
+  OPERATOR_EMAIL,
+  OPERATOR_PASSWORD = "",
+  DOCUMENT,
 } = process.env;
+
+/** The address without a school in front, where the operator's pages and the check of a document are. */
+const ROOT_URL = WEB_URL.replace(/\/\/[^.]+\./, "//");
 
 const SIZES = [
   { name: "desk", width: 1280, height: 800 },
@@ -30,7 +40,7 @@ const SIZES = [
 ];
 
 /** Whose window a page is opened in. The head has a second one, where nothing typed in the first is waiting. */
-type Person = "head" | "head-again" | "bursar" | "teacher" | "parent";
+type Person = "head" | "head-again" | "bursar" | "teacher" | "parent" | "operator";
 
 interface Screen {
   name: string;
@@ -57,7 +67,7 @@ const SCREENS: Screen[] = [
   { name: "accept-invitation", path: "/accept-invitation?token=x", ready: /Accept/, as: "nobody" },
   { name: "balances", path: "/", ready: /pupils? owes?/ },
   { name: "class", path: "/", ready: /pupils? owes?/, then: page => open(page, page.locator("tbody a").first(), /of \d+ pupils/) },
-  { name: "find-pupil", path: "/pupils?q=wan", ready: /matching “wan”/ },
+  { name: "find-pupil", path: "/pupils?q=wan", ready: /^\d+ pupils?$/ },
   { name: "account", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => open(page, page.locator("tbody a").first(), /Payments/) },
   {
     name: "record-payment",
@@ -166,7 +176,7 @@ const SCREENS: Screen[] = [
     as: "head",
     ready: /Out of/,
     then: async (page) => {
-      await page.getByLabel("Class").selectOption({ label: "Grade 4 Blue" });
+      await page.getByLabel("Class", { exact: true }).selectOption({ label: "Grade 4 Blue" });
       await page.getByRole("heading", { name: "Being marked" }).waitFor();
       await open(page, page.locator("tbody a").first(), /pupils marked/);
       const boxes = page.getByRole("textbox", { name: /mark out of/ });
@@ -204,7 +214,7 @@ const SCREENS: Screen[] = [
     as: "teacher",
     ready: /Class average/,
     then: async (page) => {
-      await page.getByLabel("Class").selectOption({ label: "All of Grade 4, in order" });
+      await page.getByLabel("Class", { exact: true }).selectOption({ label: "All of Grade 4, in order" });
       await page.getByRole("table", { name: /Grade 4 in order/ }).waitFor();
     },
   },
@@ -237,7 +247,7 @@ const SCREENS: Screen[] = [
     as: "head",
     ready: /See who would get it/,
     then: async (page) => {
-      await page.getByLabel("Term").selectOption({ index: 1 });
+      await page.getByLabel("Term", { exact: true }).selectOption({ index: 1 });
       await page.getByRole("button", { name: "See who would get it" }).click();
       await page.getByRole("region", { name: "What would be sent" }).waitFor();
     },
@@ -299,6 +309,22 @@ const SCREENS: Screen[] = [
       await page.getByText(/^Present \d+/).first().waitFor();
     },
   },
+  { name: "platform", path: `${ROOT_URL}/platform`, as: "operator", ready: /\d+ schools?:/ },
+  {
+    name: "platform-add",
+    path: `${ROOT_URL}/platform`,
+    as: "operator",
+    ready: /\d+ schools?:/,
+    then: async (page) => {
+      await page.getByRole("button", { name: "Add a school" }).click();
+      await page.getByLabel("Name of the school").fill("St Mary’s Academy");
+      await page.getByLabel("First school year").fill("20");
+      await page.getByRole("button", { name: "Add the school" }).click();
+      await page.getByText(/^Type a year/).waitFor();
+    },
+  },
+  { name: "platform-school", path: `${ROOT_URL}/platform`, as: "operator", ready: /\d+ schools?:/, then: page => open(page, page.locator("tbody a").last(), /No invitations are|link works until/) },
+  { name: "verify", path: `${ROOT_URL}/verify/${DOCUMENT}`, as: "nobody", ready: /^Compare|no longer counts/ },
 ];
 
 /** Presses a button, for a form that opens in place. */
@@ -313,8 +339,8 @@ async function open(page: Page, link: ReturnType<Page["locator"]>, ready: RegExp
 
 /** The report cards a class has for the last term that is over. */
 async function finishedCards(page: Page, name: string) {
-  await page.getByLabel("Term").selectOption({ index: 1 });
-  await page.getByLabel("Class").selectOption({ label: name });
+  await page.getByLabel("Term", { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel("Class", { exact: true }).selectOption({ label: name });
   await page.getByRole("link", { name: /^Print all/ }).waitFor();
 }
 
@@ -324,7 +350,10 @@ async function toRecord(page: Page) {
   await open(page, page.getByRole("link", { name: "Record" }), /First day here/);
 }
 
-const jobs = SCREENS.filter(s => !ONLY || new RegExp(ONLY).test(s.name)).flatMap(screen => SIZES.map(size => ({ screen, size })));
+const jobs = SCREENS
+  .filter(s => (s.as !== "operator" || OPERATOR_EMAIL) && (s.name !== "verify" || DOCUMENT))
+  .filter(s => !ONLY || new RegExp(ONLY).test(s.name))
+  .flatMap(screen => SIZES.map(size => ({ screen, size })));
 if (jobs.length === 0) {
   console.error(`No screen has "${ONLY}" in its name. They are: ${SCREENS.map(s => s.name).join(", ")}.`);
   process.exit(1);
@@ -342,9 +371,10 @@ function windowOf(person: Person | "nobody" = "bursar") {
     if (person === "nobody")
       return context;
     const entry = await context.newPage();
-    await entry.goto("/sign-in");
-    await entry.getByLabel("Email").fill(`${person.replace("-again", "")}@demo.school`);
-    await entry.getByLabel("Password").fill(PASSWORD);
+    const operator = person === "operator";
+    await entry.goto(operator ? `${ROOT_URL}/sign-in?next=/platform` : "/sign-in");
+    await entry.getByLabel("Email").fill(operator ? OPERATOR_EMAIL! : `${person.replace("-again", "")}@demo.school`);
+    await entry.getByLabel("Password").fill(operator ? OPERATOR_PASSWORD : PASSWORD);
     await entry.getByRole("button", { name: "Sign in" }).click();
     await entry.getByRole("button", { name: "Sign out" }).waitFor();
     await entry.close();
@@ -362,7 +392,7 @@ async function look({ screen, size: { name: size, width, height } }: typeof jobs
   try {
     await page.setViewportSize({ width, height });
     await page.goto(screen.path);
-    await page.waitForFunction(() => Object.keys(document.body.querySelector("button, a, input") ?? {}).some(key => key.startsWith("__reactProps")));
+    await page.waitForFunction(() => Object.keys(document.body.querySelector("button, a, input") ?? document.body.querySelector("main") ?? {}).some(key => key.startsWith("__reactProps")));
     await page.getByText(screen.ready).first().waitFor({ timeout: 15_000 });
     await screen.then?.(page);
     await page.evaluate(() => document.fonts.ready);

@@ -8,11 +8,15 @@ import { signOut } from "@/lib/api/auth";
 import { Button } from "./ui/button";
 
 /** A whole new page rather than a change of route, so nothing this person saw stays in memory. */
-export function SignOut({ onCover = false }: { onCover?: boolean }) {
+export function SignOut({ onCover = false, back }: {
+  onCover?: boolean;
+  /** Where the next person to sign in here goes, when it is not the front page. */
+  back?: string;
+}) {
   const leave = useMutation({
     mutationFn: signOut,
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the point is to load it afresh
-    onSuccess: () => window.location.assign("/sign-in"),
+     
+    onSuccess: () => window.location.assign(back ? `/sign-in?next=${encodeURIComponent(back)}` : "/sign-in"),
   });
 
   return (
