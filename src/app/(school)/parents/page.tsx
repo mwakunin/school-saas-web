@@ -45,7 +45,7 @@ export default function ParentsList() {
         <Button type="submit" variant="plain">Search</Button>
       </form>
 
-      {!found.data
+      {!found.data || (found.isPlaceholderData && found.data.length === 0)
         ? <Waiting query={found} />
         : found.data.length === 0
           ? <p role="status">{q ? `Nobody matches “${q}”. Try one name on its own, or only the last digits of the number.` : "Nobody yet."}</p>
