@@ -91,3 +91,36 @@ it("warns that a long dash makes every text cost more", async () => {
   await user.type(words, " Asante — ofisi");
   expect(screen.getByText(/three times as much with — in it/)).toBeTruthy();
 });
+
+it("does not pull somebody back from another page, and tells them when they return", async () => {
+  let answer!: () => void;
+  let presses = 0;
+  const calls = fakeApi({
+    ...school,
+    [SEND]: ({ body }) => {
+      if ((body as { dryRun: boolean }).dryRun)
+        return { status: 200, body: preview };
+      const went = { status: 200, body: { ...preview, dryRun: false, batchId: "batch-1" } };
+      presses += 1;
+      return presses > 1 ? went : new Promise((resolve) => {
+        answer = () => resolve(went);
+      });
+    },
+  });
+  const { user } = show(<Leavable><Reminders /></Leavable>);
+
+  await user.click(await screen.findByRole("button", { name: "See who would get it" }));
+  await user.click(await screen.findByRole("button", { name: "Send 2 texts" }));
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  answer();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(went.push).not.toHaveBeenCalled();
+
+  // It must not look as though nothing had been sent.
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+  await user.click(await screen.findByRole("button", { name: "Send it again" }));
+  await waitFor(() => expect(went.push).toHaveBeenCalledWith("/reminders/batch-1"));
+  const sent = calls.filter(call => call.key);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});

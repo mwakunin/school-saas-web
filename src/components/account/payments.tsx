@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type Bill, METHOD, type Payment, termName } from "@/lib/account";
+import { type Bill, CORRECTING, METHOD, type Payment, termName } from "@/lib/account";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { onDay } from "@/lib/dates";
@@ -27,6 +27,8 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
   const client = useQueryClient();
   const [chosen, setChosen] = useState<Open | null>(null);
   const open: Open | null = chosen ?? (placing ? { what: "place", id: placing } : null);
+  /** One at a time: the form that is being saved closes when it is, and must not take another with it. */
+  const saving = useIsMutating({ mutationKey: CORRECTING }) > 0;
   const owed = invoices.filter(bill => bill.outstandingCents > 0);
   /** It may be done after all, by this press or by somebody else. If so its form goes, and the payment says so. */
   const recheck = () => client.invalidateQueries({ queryKey: MONEY });
@@ -41,12 +43,14 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
   };
 
   const reverse = useMutation({
+    mutationKey: CORRECTING,
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       answer(api.POST("/payments/{id}/reverse", { params: { path: { id } }, body: { reason } })),
     onSuccess: refresh,
     onError: recheck,
   });
   const remove = useMutation({
+    mutationKey: CORRECTING,
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       answer(api.POST("/allocations/{id}/reverse", { params: { path: { id } }, body: { reason } })),
     onSuccess: refresh,
@@ -82,7 +86,8 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                       {`${kes(part.amountCents)} went to ${termName(part)} `}
                       <button
                         type="button"
-                        className="min-h-6 font-semibold text-primary underline underline-offset-2"
+                        className="min-h-6 font-semibold text-primary underline underline-offset-2 disabled:opacity-60"
+                        disabled={saving}
                         onClick={() => {
                           remove.reset();
                           setChosen({ what: "remove", id: payment.id, allocationId: part.id });
@@ -100,7 +105,7 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {free > 0 && untouched.length > 0 && (
-                    <Button variant="plain" onClick={() => setChosen({ what: "place", id: payment.id })}>Put it to a term</Button>
+                    <Button variant="plain" disabled={saving} onClick={() => setChosen({ what: "place", id: payment.id })}>Put it to a term</Button>
                   )}
                   <a
                     href={`/api/payments/${payment.id}/receipt`}
@@ -114,6 +119,7 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                   {!payment.reversedAt && (
                     <Button
                       variant="undo"
+                      disabled={saving}
                       onClick={() => {
                         reverse.reset();
                         setChosen({ what: "reverse", id: payment.id });
@@ -146,6 +152,7 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
               )}
               {here?.what === "remove" && payment.allocations.some(part => part.id === here.allocationId) && (
                 <ReasonForm
+                  key={here.allocationId}
                   title="Take this off the term"
                   explain="The payment stands, and this part of it becomes a credit you can put to another term."
                   label="Why, for the record"
