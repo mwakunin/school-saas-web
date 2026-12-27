@@ -71,7 +71,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
 
   return (
     <>
-      <Stale query={cards} />
+      <Stale query={[cards, roll]} />
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p role="status">
           {rows.length === 0

@@ -15,11 +15,14 @@ import {
   daysOpen,
   daysProblem,
   OPEN,
+  openFor,
   openProblem,
   type Remark,
   remarkOf,
   type ReportCard,
   savedRemark,
+  stillTyped,
+  tidyRemark,
   useCardsChanged,
 } from "@/lib/report-cards";
 import type { SchoolClass, Term } from "@/lib/school";
@@ -54,7 +57,8 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
   const shown = (card: ReportCard, remark: Remark) => typed[remarkOf(card, remark)] ?? savedRemark(card, remark);
   const waiting = rows.flatMap(row => changesTo(row.card, typed, common) ?? []).length;
   const openWrong = openProblem(open, rows.some(({ card }) => shown(card, "days").trim()));
-  const wrong = rows.filter(({ card }) => daysProblem(shown(card, "days"), open)).length + Number(Boolean(openWrong));
+  const daysWrong = (card: ReportCard) => daysProblem(shown(card, "days"), openFor(card, typed, common));
+  const wrong = rows.filter(({ card }) => daysWrong(card)).length + Number(Boolean(openWrong));
 
   const save = useMutation({
     mutationFn: (changed: Row[]) => oneByOne(
@@ -69,11 +73,8 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
       await refresh();
       const now = client.getQueryData(cardsIn(term.id, { streamId: of.id }).queryKey);
       // What reached the school is let go of. Anything typed since then stays.
-      if (now) {
-        const saved = new Map(now.flatMap(card => (["days", "teacher", "head"] as const).map(remark => [remarkOf(card, remark), savedRemark(card, remark)])));
-        change(old => Object.fromEntries(Object.entries(old).filter(([box, text]) =>
-          text.trim() !== (box === OPEN ? daysOpen(now) : saved.get(box)))));
-      }
+      if (now)
+        change(old => stillTyped(old, now));
     },
     onError: () => void refresh(),
   });
@@ -145,9 +146,9 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
             const box = (remark: Remark) => ({
               "aria-label": `${LABELS[remark]}, ${name}`,
               "value": shown(card, remark),
-              "className": cn(FIELD, shown(card, remark).trim() !== savedRemark(card, remark) && "bg-slip"),
+              "className": cn(FIELD, tidyRemark(remark, shown(card, remark)) !== savedRemark(card, remark) && "bg-slip"),
             });
-            const why = daysProblem(shown(card, "days"), open);
+            const why = daysWrong(card);
             return (
               <li key={card.id} className={cn("space-y-3 border-b border-border py-3 md:space-y-0", COLUMNS)}>
                 <div>

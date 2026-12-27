@@ -25,14 +25,15 @@ export function ClassResults({ term, of, ranked }: { term: Term; of: SchoolClass
   const all = useQuery(subjects);
   const order = useQuery({ ...orderOf(term.id, { streamId: of.id }), enabled: ranked });
 
-  const waiting = [results, roll, assessments, all, ...ranked ? [order] : []].find(query => !query.data);
+  const queries = [results, roll, assessments, all, ...ranked ? [order] : []];
+  const waiting = queries.find(query => !query.data);
   if (waiting)
     return <Waiting query={waiting} />;
 
   const places = new Map((order.data ?? []).map(row => [row.enrollmentId, row.position]));
   return (
     <>
-      <Stale query={results} />
+      <Stale query={queries} />
       <Standing term={term} of={of} results={results.data!} assessments={satIn(of, assessments.data!, all.data!)} subjects={all.data!} />
       {results.data!.length > 0 && <Sheet term={term} of={of} roll={roll.data!} results={results.data!} subjects={all.data!} places={ranked ? places : null} />}
     </>

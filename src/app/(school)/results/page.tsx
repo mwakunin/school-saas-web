@@ -38,16 +38,15 @@ function InTerm({ shape, terms, term, choose }: { shape: SchoolShape; terms: Ter
   const head = useIsHead();
   const school = useQuery(schoolDetails);
   const [asked, setClass] = useKept("class");
-  const [workingOut, setWorkingOut] = useState(false);
-  const [done, setDone] = useState<number | null>(null);
+  /** The term being worked out. Another can be chosen before the answer comes, and what comes then is about this one. */
+  const [workingOut, setWorkingOut] = useState<string | null>(null);
+  const [done, setDone] = useState<{ term: Term; pupils: number } | null>(null);
 
   const classes = classesIn(shape, term.academicYearId);
   const grades = shape.grades.filter(grade => classes.some(one => one.gradeLevelId === grade.id));
   const grade = school.data?.showsPositions ? grades.find(one => `${GRADE}${one.id}` === asked) : undefined;
   const of = classes.find(one => one.id === asked) ?? ownClass(classes, me?.userId);
 
-  if (!of)
-    return <p>{`There are no classes in ${term.year} yet.`}</p>;
   if (!school.data)
     return <Waiting query={school} />;
 
@@ -62,33 +61,36 @@ function InTerm({ shape, terms, term, choose }: { shape: SchoolShape; terms: Ter
             setDone(null);
           }}
         />
-        <Choice label="Class" value={grade ? asked! : of.id} onChange={event => setClass(event.target.value)}>
-          {grades.map(one => (
-            <optgroup key={one.id} label={one.name}>
-              {classes.filter(c => c.gradeLevelId === one.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              {school.data.showsPositions && <option value={`${GRADE}${one.id}`}>{`All of ${one.name}, in order`}</option>}
-            </optgroup>
-          ))}
-        </Choice>
+        {of && (
+          <Choice label="Class" value={grade ? asked! : of.id} onChange={event => setClass(event.target.value)}>
+            {grades.map(one => (
+              <optgroup key={one.id} label={one.name}>
+                {classes.filter(c => c.gradeLevelId === one.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {school.data.showsPositions && <option value={`${GRADE}${one.id}`}>{`All of ${one.name}, in order`}</option>}
+              </optgroup>
+            ))}
+          </Choice>
+        )}
       </div>
-      {done !== null && (
+      {done && (
         <Alert variant="done" role="status">
-          {done > 0
-            ? `Worked out for the ${counted(done, "pupil", "pupils")} of ${term.name}.`
-            : `Nobody was in a class in ${term.name}, so there was nothing to work out.`}
+          {done.pupils > 0
+            ? `Worked out for the ${counted(done.pupils, "pupil", "pupils")} of ${done.term.name}.`
+            : `Nobody was in a class in ${done.term.name}, so there was nothing to work out.`}
         </Alert>
       )}
-      {head && (workingOut
+      {!of && <p>{`There are no classes in ${term.year} yet.`}</p>}
+      {of && head && (workingOut === term.id
         ? (
             <WorkOut
               key={term.id}
               term={term}
               of={of}
               onDone={(pupils) => {
-                setDone(pupils);
-                setWorkingOut(false);
+                setDone({ term, pupils });
+                setWorkingOut(now => now === term.id ? null : now);
               }}
-              onCancel={() => setWorkingOut(false)}
+              onCancel={() => setWorkingOut(null)}
             />
           )
         : (
@@ -96,15 +98,15 @@ function InTerm({ shape, terms, term, choose }: { shape: SchoolShape; terms: Ter
               variant="plain"
               onClick={() => {
                 setDone(null);
-                setWorkingOut(true);
+                setWorkingOut(term.id);
               }}
             >
               {`Work out the results of ${term.name}`}
             </Button>
           ))}
-      {grade
+      {of && (grade
         ? <GradeOrder term={term} grade={grade} />
-        : <ClassResults key={`${term.id} ${of.id}`} term={term} of={of} ranked={school.data.showsPositions} />}
+        : <ClassResults key={`${term.id} ${of.id}`} term={term} of={of} ranked={school.data.showsPositions} />)}
     </>
   );
 }

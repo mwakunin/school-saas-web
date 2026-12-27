@@ -62,6 +62,7 @@ export function Release({ rows, onRefused, onClose }: {
             Parents who use their pages see the cards at once, and nobody can write on them any more. From then on a card
             prints with the code that shows it is genuine. This cannot be taken back.
           </p>
+          <p>Only what has been saved is on a card, so ask the class teacher first whether they have finished.</p>
           {missing("No comment from the class teacher", ({ card }) => !card.classTeacherComment)}
           {missing("No comment from the head", ({ card }) => !card.headComment)}
           <TickList
