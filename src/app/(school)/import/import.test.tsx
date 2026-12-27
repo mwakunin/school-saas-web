@@ -68,3 +68,35 @@ it("checks the sheet again when loading it got no answer", async () => {
   await screen.findByText(/may or may not be loaded/);
   await waitFor(() => expect(calls.map(call => (call.body as { dryRun: boolean }).dryRun)).toEqual([true, false, true]));
 });
+
+it("checks the sheet again when the register changed before it was loaded", async () => {
+  let changed = false;
+  fakeApi({ [LOAD]: ({ body }) => {
+    const problem = { row: 2, column: "admission_number", message: "1 is already on the register" };
+    if (!(body as { dryRun: boolean }).dryRun) {
+      changed = true;
+      return { status: 422, body: { error: { issues: [{ message: problem.message }] } } };
+    }
+    return { status: 200, body: changed ? { ...fine, problems: [problem] } : fine };
+  } });
+  const { user } = show(<AddPupils />);
+
+  await user.upload(screen.getByLabelText("Your sheet"), sheet());
+  await user.click(await screen.findByRole("button", { name: "Load 1 pupil" }));
+  await screen.findByText("1 thing to put right in grade 1.csv");
+  expect(screen.getByRole("alert").textContent).toMatch(/Nothing was loaded, because the register changed/);
+  expect(screen.getByRole("cell", { name: "admission_number" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Load/ })).toBeNull();
+});
+
+it("does not offer to load the last sheet while the next one is being read", async () => {
+  fakeApi({ [LOAD]: { status: 200, body: fine } });
+  const { user } = show(<AddPupils />);
+
+  await user.upload(screen.getByLabelText("Your sheet"), sheet());
+  await screen.findByRole("button", { name: "Load 1 pupil" });
+  const slow = sheet();
+  slow.arrayBuffer = () => new Promise(() => {});
+  await user.upload(screen.getByLabelText("Your sheet"), slow);
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Load/ })).toBeNull());
+});

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { fakeApi, show } from "@/test/fake-api";
@@ -64,4 +64,29 @@ it("shows the rest of a large batch when asked", async () => {
 it("says how many are still to go", async () => {
   batchOf(text("a", "delivered"), text("b", "queued"));
   expect(await screen.findByRole("heading", { name: "1 text still to go" })).toBeTruthy();
+});
+
+it("keeps asking until every row on the page is up to date", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let gone = false;
+  fakeApi({
+    "GET /sms": ({ query }) => {
+      const all = Array.from({ length: 320 }, (_, i) => text(`t${i}`, i === 0 && !gone ? "queued" : "delivered"));
+      return { status: 200, body: {
+        messages: all.slice(Number(query.offset), Number(query.offset) + Number(query.limit)),
+        total: 320,
+        totalCostCents: 80,
+        byStatus: gone ? { delivered: 320 } : { queued: 1, delivered: 319 },
+      } };
+    },
+  });
+  const { user } = show(<Batch />);
+
+  await screen.findByText("Waiting to go");
+  gone = true;
+  await user.click(screen.getByRole("button", { name: "Show more" }));
+  await screen.findByRole("heading", { name: "320 of 320 texts sent" });
+  await vi.advanceTimersByTimeAsync(3_000);
+  await waitFor(() => expect(screen.queryByText("Waiting to go")).toBeNull());
+  vi.useRealTimers();
 });

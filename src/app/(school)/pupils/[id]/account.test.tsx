@@ -98,3 +98,57 @@ it("does not offer to place it when every bill that is owed has part of it", asy
   await screen.findByText(/is a credit, not put to a term/);
   expect(screen.queryByRole("button", { name: "Put it to a term" })).toBeNull();
 });
+
+const second = { ...payment, id: "pay-2", amountCents: 700_000, unallocatedCents: 0, allocations: [
+  { id: "part-2", invoiceId: "bill-1", year: 2026, termNumber: 1, amountCents: 300_000 },
+  { id: "part-3", invoiceId: "bill-2", year: 2026, termNumber: 2, amountCents: 400_000 },
+] };
+
+it("keeps the other forms shut while one is being saved, so that it does not close them", async () => {
+  let answer!: () => void;
+  fakeApi({
+    [ACCOUNT]: { status: 200, body: { ...account, payments: [payment, second] } },
+    [REVERSE]: () => new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: {} });
+    }),
+  });
+  const { user } = show(<PupilAccount />);
+  await user.click((await screen.findAllByRole("button", { name: "Reverse" }))[0]!);
+  await user.type(screen.getByLabelText("Why, for the record"), "Bounced");
+  await user.click(screen.getByRole("button", { name: "Reverse the payment" }));
+
+  const others = [...screen.getAllByRole("button", { name: /^Take it off/ }), ...screen.getAllByRole("button", { name: "Reverse" }), screen.getByRole("button", { name: "Put it to a term" })];
+  expect(others.map(button => button.matches(":disabled"))).toEqual(others.map(() => true));
+  answer();
+  await waitFor(() => expect(screen.queryByLabelText("Why, for the record")).toBeNull());
+  expect(others.every(button => !button.matches(":disabled"))).toBe(true);
+});
+
+it("does not carry the reason for one part over to another", async () => {
+  fakeApi({ [ACCOUNT]: { status: 200, body: { ...account, payments: [second] } } });
+  const { user } = show(<PupilAccount />);
+
+  await user.click(await screen.findByRole("button", { name: /^Take it off.*Term 1/ }));
+  await user.type(screen.getByLabelText("Why, for the record"), "Wrong term");
+  await user.click(screen.getByRole("button", { name: /^Take it off.*Term 2/ }));
+  expect(screen.getByLabelText<HTMLInputElement>("Why, for the record").value).toBe("");
+});
+
+it("shows what is left when somebody else used the credit first", async () => {
+  let now = account;
+  fakeApi({
+    [ACCOUNT]: () => ({ status: 200, body: now }),
+    "POST /payments/pay-1/allocations": () => {
+      now = { ...account, payments: [{ ...payment, unallocatedCents: 500_000 }] };
+      return { status: 422, body: { error: { issues: [{ message: "Only 5,000 of this payment is left" }] } } };
+    },
+  });
+  const { user } = show(<PupilAccount />);
+
+  await user.click(await screen.findByRole("button", { name: "Put it to a term" }));
+  await user.click(screen.getByRole("button", { name: "Put it to these terms" }));
+  await screen.findByText(/That is KES\s15,000 more than there is/);
+  expect(screen.getByRole("alert").textContent).toBe("Only 5,000 of this payment is left");
+  // What was typed stays, for them to correct.
+  expect(screen.getByLabelText<HTMLInputElement>("Term 2, 2026").value).toBe("20,000");
+});

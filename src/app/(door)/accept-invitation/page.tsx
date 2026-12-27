@@ -10,7 +10,7 @@ import { NewPassword, passwordProblem } from "@/components/new-password";
 import { Problem } from "@/components/page-states";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { answer, Refusal } from "@/lib/api/answer";
+import { answer, NoAnswer, Refusal } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { toFirstProblem } from "@/lib/first-problem";
 
@@ -76,7 +76,13 @@ function AcceptForm() {
             </>
           )
         : <p>Accept, and you can sign in to the school&rsquo;s system.</p>}
-      {!needsPassword && <Problem error={accept.error} />}
+      {accept.error instanceof NoAnswer
+        ? (
+            <Alert variant="problem" role="alert">
+              There was no answer, so you may or may not have joined. Press again: if you have, it says so.
+            </Alert>
+          )
+        : !needsPassword && <Problem error={accept.error} />}
       <Button type="submit" busy={accept.isPending && "Joining…"}>{isNew ? "Make my account and join" : "Accept"}</Button>
     </form>
   );
