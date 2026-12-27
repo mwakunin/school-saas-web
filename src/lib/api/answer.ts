@@ -4,6 +4,8 @@ export class Refusal extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    /** The fields it is about, by the names the API gives them. */
+    readonly about: readonly string[] = [],
   ) {
     super(message);
     this.name = "Refusal";
@@ -72,7 +74,7 @@ export function refusalFrom(status: number, body: unknown): Refusal | NoAnswer {
     message?: string;
     code?: string;
     requestId?: string;
-    error?: { issues?: { message: string }[] };
+    error?: { issues?: { message: string; path?: (string | number)[] }[] };
   };
 
   if (status >= 500) {
@@ -85,7 +87,7 @@ export function refusalFrom(status: number, body: unknown): Refusal | NoAnswer {
 
   const issues = [...new Set(error?.issues?.map(issue => issue.message))];
   if (issues.length > 0)
-    return new Refusal(issues.join(" "), status, code);
+    return new Refusal(issues.join(" "), status, code, error?.issues?.map(issue => (issue.path ?? []).join(".")));
   return new Refusal(
     message && !BARE.has(message) ? message : FIXED[status] ?? "The school system refused this.",
     status,

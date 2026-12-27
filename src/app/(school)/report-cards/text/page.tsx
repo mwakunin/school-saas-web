@@ -27,6 +27,7 @@ export default function TextCards() {
         <p className="max-w-prose text-muted-foreground">
           One text for each pupil whose report card their parents can see, to the parent who is their main contact. You see it before anything is sent.
         </p>
+        <p><TextLink href="/reminders/sent">Past texts</TextLink></p>
       </div>
       {!shape.data
         ? <Waiting query={shape} />

@@ -188,6 +188,73 @@ it("can be corrected after a refusal", async () => {
   expect(calls.map(call => (call.body as { amountCents: number }).amountCents)).toEqual([12_000_000, 1_200_000]);
 });
 
+const LIKE_IT = "This looks like a payment recorded already: KES 12,000 with the reference SLIP-889, for Mark Noor (2019/006) on 4 Feb 2026.";
+/** As the API asks about a payment that is like another. */
+const asks = { status: 422, body: { success: false, error: { name: "ZodError", issues: [{ code: "custom", path: ["recordAnyway"], message: LIKE_IT }] } } };
+const anyway = (body: unknown) => (body as { recordAnyway?: boolean }).recordAnyway === true;
+
+it("asks before it records one that is like another, and records it as well when told to", async () => {
+  const calls = fakeApi({ "POST /payments": ({ body }) => anyway(body) ? recorded : asks });
+  const { user, onDone } = open();
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.type(screen.getByLabelText("Reference"), "SLIP-889");
+  await user.click(screen.getByRole("button", { name: /^Record KES/ }));
+  await screen.findByText(LIKE_IT);
+  expect(onDone).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Record it as well" }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith("pay-1"));
+  expect(calls[1]).toEqual({ ...calls[0], body: { ...calls[0]!.body as object, recordAnyway: true } });
+});
+
+it("asks afresh once anything in it is changed", async () => {
+  const calls = fakeApi({ "POST /payments": ({ body }) => (body as { reference: string }).reference === "SLIP-889" ? asks : recorded });
+  const { user, onDone } = open();
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.type(screen.getByLabelText("Reference"), "SLIP-889");
+  await user.click(screen.getByRole("button", { name: /^Record KES/ }));
+  await screen.findByText(LIKE_IT);
+  await user.type(screen.getByLabelText("Reference"), "0");
+  expect(screen.queryByRole("button", { name: "Record it as well" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: /^Record KES/ }));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(calls.some(({ body }) => anyway(body))).toBe(false);
+});
+
+it("is not in doubt any more when it is asked about, since then it was not recorded", async () => {
+  let presses = 0;
+  fakeApi({ "POST /payments": () => (presses += 1) === 1 ? "nothing" : asks });
+  const { user } = show(<Page />);
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.click(screen.getByRole("button", { name: /^Record KES/ }));
+  await user.click(await screen.findByRole("button", { name: "Send it again" }));
+  await screen.findByText(LIKE_IT);
+  expect(screen.queryByText(/may or may not be recorded/)).toBeNull();
+
+  // It was the same money, so the form is closed. The next one is another payment.
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Record a payment" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Amount in shillings").value).toBe("");
+});
+
+it("stays in doubt about recording it as well when that gets no answer", async () => {
+  let presses = 0;
+  const calls = fakeApi({ "POST /payments": () => [asks, "nothing" as const, recorded][presses++]! });
+  const { user, onDone } = open();
+
+  await user.type(screen.getByLabelText("Amount in shillings"), "12000");
+  await user.click(screen.getByRole("button", { name: /^Record KES/ }));
+  await user.click(await screen.findByRole("button", { name: "Record it as well" }));
+  await user.click(await screen.findByRole("button", { name: "Send it again" }));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(anyway(calls[1]!.body)).toBe(true);
+  expect(calls[2]).toEqual(calls[1]);
+});
+
 type Said = { status: number; body?: unknown };
 
 /** Long enough for an answer to have been dealt with. */

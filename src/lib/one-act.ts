@@ -31,7 +31,7 @@ interface Act<Body> {
  * forms can each be waiting for an answer, and an answer settles only what it
  * is about: a refusal its own press, and a success its own key.
  */
-export function useOneAct<Body extends object, Result>({ name, send, onDone }: {
+export function useOneAct<Body extends object, Result>({ name, send, onDone, notDone }: {
   /** What this act is, and whom it is for: another form of this name is the same act. */
   name: string;
   send: (key: string, body: Body) => Promise<Result>;
@@ -40,6 +40,8 @@ export function useOneAct<Body extends object, Result>({ name, send, onDone }: {
    * told what became of it. It is then kept, for the next form to be told.
    */
   onDone: (result: Result, here: boolean) => unknown;
+  /** Whether a refusal says for certain that this was never done, which does end the doubt. */
+  notDone?: (error: unknown) => boolean;
 }) {
   const client = useQueryClient();
   const place = [...UNSETTLED, name];
@@ -75,10 +77,13 @@ export function useOneAct<Body extends object, Result>({ name, send, onDone }: {
       return told;
     },
     onError: (error, body, press) => {
-      if (error instanceof NoAnswer)
+      if (error instanceof NoAnswer) {
         setSent(body);
-      else if (!sent)
+      }
+      else if (!sent || notDone?.(error)) {
+        setSent(null);
         settle({ press });
+      }
     },
   });
 
@@ -96,6 +101,11 @@ export function useOneAct<Body extends object, Result>({ name, send, onDone }: {
     press: (body: Body) => {
       if (!act.isPending && !act.isSuccess)
         act.mutate(sent ?? body);
+    },
+    /** Sends the last one again with an answer to what the API asked about it. It is still the same act. */
+    pressWith: (reply: Partial<Body>) => {
+      if (act.isError)
+        act.mutate({ ...act.variables, ...reply });
     },
     isPending: act.isPending,
     error: act.error,

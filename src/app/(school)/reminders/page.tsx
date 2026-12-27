@@ -6,6 +6,7 @@ import { type FormEvent, Suspense, useState } from "react";
 
 import { Field, FIELD, TextField } from "@/components/field";
 import { PageTitle, Problem, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
 import { Dear, Preview } from "@/components/texts/preview";
 import { Button } from "@/components/ui/button";
 import { answer } from "@/lib/api/answer";
@@ -105,6 +106,7 @@ function Compose() {
       <div className="space-y-1">
         <PageTitle>Fee reminders</PageTitle>
         <p className="text-muted-foreground">One text for each pupil who owes, to the parent who is their main contact. You see it before anything is sent.</p>
+        <p><TextLink href="/reminders/sent">Past texts</TextLink></p>
       </div>
 
       <form onSubmit={look} noValidate className="max-w-xl">

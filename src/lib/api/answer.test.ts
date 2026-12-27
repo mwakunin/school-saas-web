@@ -9,6 +9,7 @@ describe("what the API said", () => {
   });
 
   it("names every field that was wrong, once each", () => {
+    expect(refusalFrom(422, { error: { issues: [{ message: "Seen before", path: ["recordAnyway"] }] } })).toMatchObject({ message: "Seen before", about: ["recordAnyway"] });
     expect(refusalFrom(422, { error: { issues: [{ message: "Too long" }, { message: "Too long" }, { message: "Not a date" }] } }).message)
       .toBe("Too long Not a date");
   });
