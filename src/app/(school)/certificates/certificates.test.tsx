@@ -61,6 +61,28 @@ it("issues them to those who finished with results, and says who was refused", a
   expect((await table.findByRole("link", { name: spoken("Print the certificate of Amina Otieno") })).getAttribute("href")).toBe("/api/transition-certificates/c-a/pdf");
 });
 
+it("says who got theirs and who was refused when the connection is lost half way", async () => {
+  let issued: unknown[] = [];
+  fakeApi({
+    ...base,
+    "GET /transition-certificates": () => list(issued),
+    [POST]: ({ body }) => {
+      const { enrollmentId } = body as { enrollmentId: string };
+      if (enrollmentId === "e-b")
+        return { status: 409, body: { message: "This child already has a certificate for this milestone." } };
+      if (enrollmentId === "e-e")
+        return "nothing";
+      issued = [certificate("a")];
+      return { status: 201, body: certificate("a") };
+    },
+  });
+  const { user } = show(<Certificates />);
+  await user.click(await screen.findByRole("button", { name: "Issue 3 certificates" }));
+  expect(await screen.findByText(/The last one it tried may be issued already/)).toBeTruthy();
+  expect(screen.getByText("1 certificate issued.")).toBeTruthy();
+  expect(screen.getByText(/already has a certificate/)).toBeTruthy();
+});
+
 it("wants somebody ticked", async () => {
   const calls = fakeApi({ ...base, "GET /term-results": list([result("a")]), "GET /transition-certificates": list([]) });
   const { user } = show(<Certificates />);

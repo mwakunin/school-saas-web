@@ -13,7 +13,12 @@ import { TickList } from "../tick-list";
 import type { Row } from "./card-list";
 
 /** Lets the parents see report cards, once and for all. */
-export function Release({ rows, onDone, onCancel }: { rows: Row[]; onDone: (refused: Refused<Row>[]) => void; onCancel: () => void }) {
+export function Release({ rows, onRefused, onClose }: {
+  rows: Row[];
+  /** Whoever it was refused for so far, while it goes on and also when it stops half way. */
+  onRefused: (refused: Refused<Row>[]) => void;
+  onClose: () => void;
+}) {
   const changed = useCardsChanged();
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [count, setCount] = useState(0);
@@ -22,8 +27,11 @@ export function Release({ rows, onDone, onCancel }: { rows: Row[]; onDone: (refu
   const release = useMutation({
     mutationFn: () => oneByOne(going, ({ card }) =>
       // Released from another computer meanwhile is as good.
-      unlessThere(answer(api.POST("/report-cards/{id}/release", { params: { path: { id: card.id } } }))), setCount),
-    onSuccess: onDone,
+      unlessThere(answer(api.POST("/report-cards/{id}/release", { params: { path: { id: card.id } } }))), (count, refused) => {
+      setCount(count);
+      onRefused(refused);
+    }),
+    onSuccess: onClose,
     onSettled: changed,
   });
 
@@ -43,9 +51,10 @@ export function Release({ rows, onDone, onCancel }: { rows: Row[]; onDone: (refu
       unsure="Some may be with the parents. Press again for the rest."
       onSubmit={() => {
         setCount(0);
+        onRefused([]);
         release.mutate();
       }}
-      onCancel={onCancel}
+      onCancel={onClose}
     >
       {tried => (
         <>
