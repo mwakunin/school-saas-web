@@ -1955,7 +1955,7 @@ export interface paths {
         put?: never;
         /**
          * Add a term to a year
-         * @description Onboarding seeds three terms for a school's first year and none after it, so this is how the second year onwards gets a calendar. Marking a term current clears the flag on the others, exactly as PATCH does.
+         * @description Onboarding seeds three terms for a school's first year and none after it, so this is how the second year onwards gets a calendar. Marking a term current clears the flag on the others and makes its year the current one, exactly as PATCH does.
          */
         post: {
             parameters: {
@@ -2123,7 +2123,7 @@ export interface paths {
         head?: never;
         /**
          * Correct a term's dates, or mark it current
-         * @description The seeded boundaries are approximate — the Ministry publishes exact dates each year and schools adjust them locally. Marking a term current clears the flag on the others, so exactly one can hold it.
+         * @description The seeded boundaries are approximate — the Ministry publishes exact dates each year and schools adjust them locally. Marking a term current clears the flag on the others, so exactly one can hold it, and makes its year the current one.
          */
         patch: {
             parameters: {

@@ -8,7 +8,7 @@ import { type Invitation, ROLE_HINTS, ROLES, type StaffRole } from "@/lib/staff"
 
 import { TextField } from "../field";
 import { FormCard } from "../form-card";
-import { Problem, Waiting } from "../page-states";
+import { Problem, Stale, Waiting } from "../page-states";
 import { LinkButton } from "../text-link";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -43,6 +43,7 @@ export function Invitations({ at, roles = ALL }: { at: InvitationsAt; roles?: St
   return (
     <section aria-labelledby="invitations" className="space-y-3">
       <h2 id="invitations">Invitations</h2>
+      <Stale query={list} />
       {!list.data
         ? <Waiting query={list} />
         : list.data.length === 0
@@ -58,11 +59,24 @@ export function Invitations({ at, roles = ALL }: { at: InvitationsAt; roles?: St
                       <Where invitation={one} />
                     </span>
                     <span className="flex gap-5">
-                      <LinkButton disabled={busy} onClick={() => resend.mutate(one)}>
+                      <LinkButton
+                        disabled={busy}
+                        onClick={() => {
+                          withdraw.reset();
+                          resend.mutate(one);
+                        }}
+                      >
                         Send again
                         <span className="sr-only">{` to ${one.name}`}</span>
                       </LinkButton>
-                      <LinkButton disabled={busy} className="text-owed hover:text-owed" onClick={() => withdraw.mutate(one)}>
+                      <LinkButton
+                        disabled={busy}
+                        className="text-owed hover:text-owed"
+                        onClick={() => {
+                          resend.reset();
+                          withdraw.mutate(one);
+                        }}
+                      >
                         Withdraw
                         <span className="sr-only">{` the invitation to ${one.name}`}</span>
                       </LinkButton>
@@ -126,7 +140,7 @@ function InviteForm({ roles, pending, error, onSubmit, onCancel }: {
       pending={pending}
       ready={!nameProblem && !emailProblem}
       error={error}
-      unsure="Look at the list above first. If they are in it, the invitation was sent."
+      unsure="Look at the list above first. If they are in it, it says there whether the email went."
       onSubmit={() => onSubmit({ name: name.trim(), email: email.trim(), role })}
       onCancel={onCancel}
     >
