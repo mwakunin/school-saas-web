@@ -18,6 +18,12 @@ const MOST = 100;
 export default function ParentsList() {
   const [q, setQ] = useKept("who");
   const [typed, setTyped] = useState(q ?? "");
+  // The box says what the list is for, also when a link lets go of the search.
+  const [before, setBefore] = useState(q);
+  if (q !== before) {
+    setBefore(q);
+    setTyped(q ?? "");
+  }
   const found = useQuery({ ...parentsMatching(q ?? ""), placeholderData: keepPreviousData });
 
   const search = (event: FormEvent) => {
