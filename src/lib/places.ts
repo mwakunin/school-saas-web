@@ -29,6 +29,12 @@ export const SECTIONS: { name: string; places: Place[] }[] = [
     ],
   },
   {
+    name: "Learning",
+    places: [
+      { href: "/subjects", label: "Subjects", roles: TEACHING },
+    ],
+  },
+  {
     name: "Pupils",
     places: [
       { href: "/pupils", label: "Register", roles: STAFF },
@@ -40,7 +46,11 @@ export const SECTIONS: { name: string; places: Place[] }[] = [
   {
     name: "School",
     places: [
+      { href: "/calendar", label: "Terms and classes", roles: HEAD },
+      { href: "/staff", label: "Staff", roles: HEAD },
+      { href: "/details", label: "School details", roles: HEAD },
       { href: "/paybill", label: "M-Pesa number", roles: HEAD },
+      { href: "/history", label: "History", roles: HEAD },
     ],
   },
 ];

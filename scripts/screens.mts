@@ -7,19 +7,20 @@
  *   pnpm seed:demo, pnpm dev in the API, and pnpm dev here, then
  *   pnpm screens
  *
- * ONLY=mpesa runs the screens with that in their name.
+ * ONLY=mpesa runs the screens with that in their name, and AT_ONCE=4 more of
+ * them side by side.
  *
  * It changes nothing: it opens forms and previews, and sends none of them.
  */
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { chromium, type Page } from "playwright-core";
+import { type BrowserContext, chromium, type Page } from "playwright-core";
 
 const {
   WEB_URL = "http://demo.localhost:3000",
-  EMAIL = "bursar@demo.school",
   PASSWORD = "demo-password-2026",
   CHROMIUM = "/usr/bin/chromium",
+  AT_ONCE = "2",
   ONLY,
 } = process.env;
 
@@ -28,12 +29,15 @@ const SIZES = [
   { name: "phone", width: 360, height: 740 },
 ];
 
+type Person = "head" | "bursar" | "teacher" | "parent";
+
 interface Screen {
   name: string;
   path: string;
+  /** Whose page it is. The bursar's unless it says otherwise. */
+  as?: Person | "nobody";
   /** Text that is there once the page has its figures. */
   ready: RegExp;
-  signedOut?: boolean;
   /** Opens something on the page first. */
   then?: (page: Page) => Promise<unknown>;
 }
@@ -45,13 +49,13 @@ const SHEET = [
 ].join("\n");
 
 const SCREENS: Screen[] = [
-  { name: "sign-in", path: "/sign-in", ready: /Sign in/, signedOut: true },
-  { name: "forgot-password", path: "/forgot-password", ready: /Send the link/, signedOut: true },
-  { name: "reset-password", path: "/reset-password?token=x", ready: /Change my password/, signedOut: true },
-  { name: "accept-invitation", path: "/accept-invitation?token=x", ready: /Accept/, signedOut: true },
+  { name: "sign-in", path: "/sign-in", ready: /Sign in/, as: "nobody" },
+  { name: "forgot-password", path: "/forgot-password", ready: /Send the link/, as: "nobody" },
+  { name: "reset-password", path: "/reset-password?token=x", ready: /Change my password/, as: "nobody" },
+  { name: "accept-invitation", path: "/accept-invitation?token=x", ready: /Accept/, as: "nobody" },
   { name: "balances", path: "/", ready: /pupils? owes?/ },
   { name: "class", path: "/", ready: /pupils? owes?/, then: page => open(page, page.locator("tbody a").first(), /of \d+ pupils/) },
-  { name: "find-pupil", path: "/pupils?q=wan", ready: /match(es)? “wan”/ },
+  { name: "find-pupil", path: "/pupils?q=wan", ready: /matching “wan”/ },
   { name: "account", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => open(page, page.locator("tbody a").first(), /Payments/) },
   {
     name: "record-payment",
@@ -86,6 +90,92 @@ const SCREENS: Screen[] = [
       await page.getByRole("button", { name: /^Send \d+/ }).waitFor();
     },
   },
+  { name: "fees", path: "/fees", ready: /Raise the bills/ },
+  { name: "fees-grade", path: "/fees", ready: /Raise the bills/, then: page => open(page, page.locator("tbody a").first(), /on every bill/) },
+  {
+    name: "fees-change",
+    path: "/fees",
+    ready: /Raise the bills/,
+    then: async (page) => {
+      await open(page, page.locator("tbody a").first(), /on every bill/);
+      await page.getByRole("button", { name: /^Change/ }).first().click();
+      await page.getByRole("button", { name: "Remove this fee" }).waitFor();
+    },
+  },
+  {
+    name: "bills",
+    path: "/bills",
+    ready: /See who would be billed/,
+    then: async (page) => {
+      await page.getByRole("button", { name: "See who would be billed" }).click();
+      await page.getByRole("region", { name: "What would be billed" }).waitFor();
+    },
+  },
+  {
+    name: "change-bill",
+    path: "/pupils?q=2019%2F006",
+    ready: /match(es)?/,
+    then: async (page) => {
+      await open(page, page.locator("tbody a").first(), /Payments/);
+      await page.locator("summary").first().click();
+      await page.getByRole("button", { name: "Change this bill" }).first().click();
+      await page.getByRole("button", { name: /^Transport|^Lunch/ }).first().waitFor();
+    },
+  },
+  { name: "register", path: "/pupils", ready: /\d+ pupils/ },
+  { name: "register-teacher", path: "/pupils", as: "teacher", ready: /\d+ pupils/ },
+  { name: "admit", path: "/pupils/new", ready: /Day pupil/, then: press("Admit the pupil") },
+  { name: "record", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: toRecord },
+  { name: "record-teacher", path: "/pupils?q=2019%2F006", as: "teacher", ready: /match(es)?/, then: page => open(page, page.locator("tbody a").first(), /First day here/) },
+  { name: "record-move", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => toRecord(page).then(() => press("Change class or boarding")(page)) },
+  { name: "record-leaving", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => toRecord(page).then(() => press("They are leaving")(page)) },
+  { name: "record-parent", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => toRecord(page).then(() => press(/^Change what/)(page)) },
+  {
+    name: "record-add-parent",
+    path: "/pupils?q=2019%2F006",
+    ready: /match(es)?/,
+    then: async (page) => {
+      await toRecord(page);
+      await press("Add a parent or guardian")(page);
+      await page.getByLabel("Their mobile number").fill("0799 999 991");
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+      await page.getByRole("button", { name: "Add to the record" }).waitFor();
+    },
+  },
+  { name: "record-details", path: "/pupils?q=2019%2F006", ready: /match(es)?/, then: page => toRecord(page).then(() => press("Change the details")(page)) },
+  { name: "parents", path: "/parents", ready: /by name/ },
+  { name: "parent", path: "/parents", ready: /by name/, then: page => open(page, page.locator("tbody a").first(), /Take the account off|Connect an account/) },
+  {
+    name: "move-up",
+    path: "/move-up",
+    ready: /Which class/,
+    then: async (page) => {
+      await page.getByLabel("Which class").selectOption({ index: 1 });
+      await page.getByText(/in a later year yet|Who is/).first().waitFor();
+    },
+  },
+  { name: "subjects", path: "/subjects", as: "head", ready: /Kiswahili/ },
+  { name: "subject", path: "/subjects", as: "head", ready: /Kiswahili/, then: page => open(page, page.getByRole("link", { name: "Mathematics" }), /Add a strand/) },
+  {
+    name: "subject-strand",
+    path: "/subjects",
+    as: "head",
+    ready: /Kiswahili/,
+    then: async (page) => {
+      await open(page, page.getByRole("link", { name: "Mathematics" }), /Add a strand/);
+      await press(/^Change Sub-strand/)(page);
+    },
+  },
+  { name: "calendar", path: "/calendar", as: "head", ready: /Class teacher|No class teacher|Teacher/ },
+  { name: "calendar-new-year", path: "/calendar", as: "head", ready: /Move to this term/, then: press(/^Set up/) },
+  { name: "calendar-term", path: "/calendar", as: "head", ready: /Move to this term/, then: press(/^Change the days/) },
+  { name: "calendar-class", path: "/calendar", as: "head", ready: /Move to this term/, then: press(/^Change Grade/) },
+  { name: "staff", path: "/staff", as: "head", ready: /No invitations are waiting|Send again/ },
+  { name: "staff-invite", path: "/staff", as: "head", ready: /No invitations are waiting|Send again/, then: press("Invite somebody") },
+  { name: "staff-off", path: "/staff", as: "head", ready: /No invitations are waiting|Send again/, then: press(/^Switch off/) },
+  { name: "details", path: "/details", as: "head", ready: /Name of the school/ },
+  { name: "paybill", path: "/paybill", as: "head", ready: /Payments go to|Paybill or till number/ },
+  { name: "history", path: "/history", as: "head", ready: /1 to 50 of/ },
   { name: "import", path: "/import", ready: /Your sheet/ },
   {
     name: "import-problems",
@@ -98,9 +188,20 @@ const SCREENS: Screen[] = [
   },
 ];
 
+/** Presses a button, for a form that opens in place. */
+function press(name: string | RegExp) {
+  return (page: Page) => page.getByRole("button", { name }).first().click();
+}
+
 async function open(page: Page, link: ReturnType<Page["locator"]>, ready: RegExp) {
   await link.click();
   await page.getByText(ready).first().waitFor();
+}
+
+/** From the office's list of matches to the first pupil's record. */
+async function toRecord(page: Page) {
+  await open(page, page.locator("tbody a").first(), /Payments/);
+  await open(page, page.getByRole("link", { name: "Record" }), /First day here/);
 }
 
 const jobs = SCREENS.filter(s => !ONLY || new RegExp(ONLY).test(s.name)).flatMap(screen => SIZES.map(size => ({ screen, size })));
@@ -109,25 +210,38 @@ if (jobs.length === 0) {
   process.exit(1);
 }
 
+if (!(Number.isInteger(Number(AT_ONCE)) && Number(AT_ONCE) > 0)) {
+  console.error(`AT_ONCE is how many screens to look at together, so it cannot be "${AT_ONCE}".`);
+  process.exit(1);
+}
+
 mkdirSync("screenshots", { recursive: true });
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const wrong: string[] = [];
 
-const inside = await browser.newContext({ baseURL: WEB_URL, reducedMotion: "reduce" });
-const door = await browser.newContext({ baseURL: WEB_URL, reducedMotion: "reduce" });
-
-const entry = await inside.newPage();
-await entry.goto("/");
-await entry.getByLabel("Email").fill(EMAIL);
-await entry.getByLabel("Password").fill(PASSWORD);
-await entry.getByRole("button", { name: "Sign in" }).click();
-await entry.getByRole("navigation", { name: "Main" }).waitFor();
-await entry.close();
+/** Each person's own window, signed in the first time one of their pages is opened. */
+const windows = new Map<string, Promise<BrowserContext>>();
+function windowOf(person: Person | "nobody" = "bursar") {
+  const signIn = async () => {
+    const context = await browser.newContext({ baseURL: WEB_URL, reducedMotion: "reduce" });
+    if (person === "nobody")
+      return context;
+    const entry = await context.newPage();
+    await entry.goto("/sign-in");
+    await entry.getByLabel("Email").fill(`${person}@demo.school`);
+    await entry.getByLabel("Password").fill(PASSWORD);
+    await entry.getByRole("button", { name: "Sign in" }).click();
+    await entry.getByRole("button", { name: "Sign out" }).waitFor();
+    await entry.close();
+    return context;
+  };
+  return windows.get(person) ?? windows.set(person, signIn()).get(person)!;
+}
 
 async function look({ screen, size: { name: size, width, height } }: typeof jobs[number]) {
   const where = `${screen.name} (${size})`;
   const picture = `screenshots/${screen.name}-${size}`;
-  const page = await (screen.signedOut ? door : inside).newPage();
+  const page = await (await windowOf(screen.as)).newPage();
   page.on("console", message => message.type() === "error" && wrong.push(`${where}: console: ${message.text()}`));
   page.on("pageerror", error => wrong.push(`${where}: ${error.message}`));
   try {
@@ -137,7 +251,10 @@ async function look({ screen, size: { name: size, width, height } }: typeof jobs
     await page.getByText(screen.ready).first().waitFor({ timeout: 15_000 });
     await screen.then?.(page);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `${picture}.png`, fullPage: true });
+    // The whole page in one window. A `fullPage` picture of a tall page on a phone repeats its top.
+    await page.setViewportSize({ width, height: Math.max(height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+    await page.screenshot({ path: `${picture}.png` });
+    await page.setViewportSize({ width, height });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 0)
       wrong.push(`${where}: ${over}px wider than the screen`);
@@ -155,9 +272,9 @@ async function look({ screen, size: { name: size, width, height } }: typeof jobs
   await page.close();
 }
 
-// Two at a time. More of them only slow each other down on an ordinary laptop.
+// Two at a time unless told otherwise. More of them only slow each other down on an ordinary laptop.
 const waiting = jobs.values();
-await Promise.all(Array.from({ length: 2 }, async () => {
+await Promise.all(Array.from({ length: Number(AT_ONCE) }, async () => {
   for (const job of waiting)
     await look(job);
 }));
