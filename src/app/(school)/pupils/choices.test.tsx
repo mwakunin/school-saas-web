@@ -48,3 +48,23 @@ it("says when the classes could not be loaded, and tries again", async () => {
   expect(await screen.findByRole("option", { name: "Grade 4 Blue" })).toBeTruthy();
   expect(screen.queryByText(/^The classes could not be loaded/)).toBeNull();
 });
+
+it("does not say a class is empty while it is still looking", async () => {
+  let answer!: () => void;
+  window.history.replaceState(null, "", "/pupils?class=4b");
+  fakeApi({
+    ...signedIn("bursar"),
+    ...schoolAnswers(),
+    "GET /students": ({ query }) => query.streamId === "4b"
+      ? some(0)
+      : new Promise((resolve) => {
+          answer = () => resolve(some(1, listed("amina", "Amina")));
+        }),
+  });
+  const { user } = show(<Register />);
+  await screen.findByText("No pupils to show.");
+  await user.selectOptions(await screen.findByLabelText("Class"), "Grade 5 Blue");
+  expect(screen.queryByText("No pupils to show.")).toBeNull();
+  answer();
+  expect(await screen.findByRole("link", { name: "Amina Hassan" })).toBeTruthy();
+});
