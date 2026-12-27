@@ -63,3 +63,32 @@ it("sends them to the office where codes cannot be texted", async () => {
   await askForCode(user);
   expect((await screen.findByRole("alert")).textContent).toBe("This school cannot text you a code yet. Ask the office to help you sign in.");
 });
+
+it("goes by the number the code was sent to, whatever is typed meanwhile", async () => {
+  const texted = Promise.withResolvers<typeof ok>();
+  const again = Promise.withResolvers<typeof ok>();
+  let asked = 0;
+  const calls = fakeApi({ [SEND]: () => (asked += 1) === 1 ? texted.promise : again.promise, [VERIFY]: ok });
+  const { user } = show(<PhoneSignInPage />);
+  await askForCode(user);
+  await user.type(screen.getByLabelText("Your phone number"), "{Backspace}9");
+  texted.resolve(ok);
+  expect((await screen.findByRole("status")).textContent).toContain("0712\u00A0345\u00A0678");
+
+  // A new code puts an end to the one before it, so nothing else is done until it has gone.
+  await user.click(screen.getByRole("button", { name: "Text me a new code" }));
+  await user.type(screen.getByLabelText("The code in the text"), "111111{Enter}");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Use another number" }).disabled).toBe(true);
+  again.resolve(ok);
+  expect(await screen.findByText(/texted a new code to 0712/)).toBeTruthy();
+  await user.type(screen.getByLabelText("The code in the text"), "222222{Enter}");
+  await waitFor(() => expect(went.replace).toHaveBeenCalledWith("/"));
+  expect(calls.map(call => call.body)).toEqual([{ phoneNumber: "0712 345 678" }, { phoneNumber: "0712 345 678" }, { phoneNumber: "0712 345 678", code: "222222" }]);
+});
+
+it("remembers where they were going when they use their email after all", async () => {
+  fakeApi({});
+  window.history.replaceState(null, "", "/sign-in/phone?next=%2Fchildren%2Famina");
+  show(<PhoneSignInPage />);
+  expect((await screen.findByRole("link", { name: "Sign in with your email" })).getAttribute("href")).toBe("/sign-in?next=%2Fchildren%2Famina");
+});
