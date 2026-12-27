@@ -42,6 +42,7 @@ function HowToPay({ account }: { account: string }) {
     <section className="space-y-2">
       <h2>How to pay</h2>
       {!school.data && <Waiting query={school} />}
+      <Stale query={school} />
       {school.data && !paybill && <p>Ask the school office how to pay.</p>}
       {paybill && (
         <>

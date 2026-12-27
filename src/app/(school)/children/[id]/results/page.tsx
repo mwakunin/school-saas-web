@@ -38,7 +38,7 @@ export default function Results() {
   const terms = termsSeen(marks.data, cards.data);
   return (
     <>
-      <Stale query={marks.error ? marks : cards} />
+      <Stale query={[marks, cards]} />
       {terms.length === 0 && <p>There are no results yet. They come here when the school has finished marking.</p>}
       {terms.map((term, at) => (
         <details key={term.termId} open={at === 0} className="max-w-2xl border-b border-border pb-4">

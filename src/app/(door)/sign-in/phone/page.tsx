@@ -20,12 +20,19 @@ export default function PhoneSignInPage() {
     <DoorPage title="Sign in with your phone number">
       <Suspense>
         <PhoneSignIn />
+        <ByEmail />
       </Suspense>
-      <p>
-        {"Do you work at the school? "}
-        <TextLink href="/sign-in">Sign in with your email</TextLink>
-      </p>
     </DoorPage>
+  );
+}
+
+function ByEmail() {
+  const next = nextPage(useSearchParams().get("next"));
+  return (
+    <p>
+      {"Do you work at the school? "}
+      <TextLink href={next === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(next)}`}>Sign in with your email</TextLink>
+    </p>
   );
 }
 
@@ -55,10 +62,11 @@ function PhoneSignIn() {
   const [code, setCode] = useState("");
 
   const text = useMutation({
-    mutationFn: () => textCode(number.trim()),
+    mutationFn: textCode,
     onMutate: () => enter.reset(),
-    onSuccess: () => {
-      setSent({ to: number.trim(), again: sent !== null });
+    // The number it went to. The box may say another by now.
+    onSuccess: (_, to) => {
+      setSent({ to, again: sent !== null });
       setCode("");
     },
   });
@@ -77,7 +85,7 @@ function PhoneSignIn() {
       event.preventDefault();
       setChecked(true);
       if (!problem && !text.isPending)
-        text.mutate();
+        text.mutate(number.trim());
     };
     return (
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -96,9 +104,10 @@ function PhoneSignIn() {
     );
   }
 
+  const busy = text.isPending || enter.isPending || enter.isSuccess;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!enter.isPending)
+    if (!busy)
       enter.mutate();
   };
   return (
@@ -116,8 +125,9 @@ function PhoneSignIn() {
       <Problem error={inOurWords(enter.error ?? text.error)} />
       <Button type="submit" className="w-full" busy={(enter.isPending || enter.isSuccess) && "Signing in…"}>Sign in</Button>
       <p className="flex flex-wrap gap-x-6 gap-y-3">
-        <LinkButton onClick={() => text.mutate()} disabled={text.isPending}>{text.isPending ? "Sending…" : "Text me a new code"}</LinkButton>
-        <LinkButton 
+        <LinkButton onClick={() => text.mutate(sent.to)} disabled={busy}>{text.isPending ? "Sending…" : "Text me a new code"}</LinkButton>
+        <LinkButton
+          disabled={busy}
           onClick={() => {
             setSent(null);
             text.reset();
