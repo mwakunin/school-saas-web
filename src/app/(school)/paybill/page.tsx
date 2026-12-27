@@ -6,6 +6,7 @@ import { useState } from "react";
 import { TextField, Tick } from "@/components/field";
 import { FormCard } from "@/components/form-card";
 import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { answer } from "@/lib/api/answer";
@@ -63,7 +64,11 @@ function Now({ settings }: { settings: Settings }) {
         <strong>{shortcode}</strong>
       </p>
       {urlRegistration === "registered" && (
-        <Alert variant="done">{`Safaricom has sent its payments here since ${urlsRegisteredAt ? atTime(urlsRegisteredAt) : "it was set up"}.`}</Alert>
+        <Alert variant="done">
+          {`Safaricom agreed to send its payments here${urlsRegisteredAt ? ` on ${atTime(urlsRegisteredAt)}` : ""}. To see that they arrive, pay a small amount to the number and look for it on `}
+          <TextLink href="/mpesa">the M-Pesa page</TextLink>
+          .
+        </Alert>
       )}
       {urlRegistration === "pending" && <Alert role="status">Safaricom is being asked to send its payments here. This page shows the answer when it comes.</Alert>}
       {urlRegistration === "not_registered" && (
