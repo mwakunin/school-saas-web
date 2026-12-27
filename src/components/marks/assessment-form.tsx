@@ -12,6 +12,7 @@ export interface SetUp {
   kind: Kind;
   /** Null where each strand gets a level instead of a mark. */
   maxScore: number | null;
+  /** Null for levels too, which are never averaged. */
   weight: number | null;
   administeredOn: string | null;
 }
@@ -42,7 +43,7 @@ export function AssessmentForm({ title, action, start, subjects, fixed, pending,
   const subjectProblem = learningAreaId ? null : "Choose the subject.";
   const nameProblem = name.trim() ? null : "Type what it is called.";
   const totalProblem = levels || (/^\d{1,4}$/.test(total.trim()) && Number(total) >= 1 && Number(total) <= 1000) ? null : "Type a whole number up to 1000.";
-  const weightProblem = !weight.trim() || (/^\d{1,3}(?:\.\d{1,2})?$/.test(weight.trim()) && Number(weight) > 0 && Number(weight) <= 100) ? null : "Type a number up to 100, or leave it empty.";
+  const weightProblem = levels || !weight.trim() || (/^\d{1,3}(?:\.\d{1,2})?$/.test(weight.trim()) && Number(weight) > 0 && Number(weight) <= 100) ? null : "Type a number up to 100, or leave it empty.";
 
   return (
     <FormCard
@@ -57,7 +58,7 @@ export function AssessmentForm({ title, action, start, subjects, fixed, pending,
         title: name.trim(),
         kind,
         maxScore: levels ? null : Number(total),
-        weight: weight.trim() ? Number(weight) : null,
+        weight: levels || !weight.trim() ? null : Number(weight),
         administeredOn: on || null,
       })}
       onCancel={onCancel}

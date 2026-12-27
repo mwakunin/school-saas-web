@@ -78,8 +78,10 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
 
   const nameOf = new Map(all.data.map(subject => [subject.id, subject.name]));
   const taught = taughtIn(all.data, of);
-  const marking = list.data.filter(one => !one.publishedAt);
-  const finished = list.data.filter(one => one.publishedAt).toReversed();
+  // One for a whole grade does not say which grade. Its subject may.
+  const here = list.data.filter(one => one.streamId || taught.some(({ id }) => id === one.learningAreaId));
+  const marking = here.filter(one => !one.publishedAt);
+  const finished = here.filter(one => one.publishedAt).toReversed();
 
   return (
     <>
@@ -105,7 +107,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
           ? <NoSubjects subjects={all.data} />
           : <Button onClick={() => setOpen(true)}>Set up an assessment</Button>}
 
-      {list.data.length === 0 && !open && <p>{`Nothing is set up for ${of.name} in ${term.name} yet.`}</p>}
+      {here.length === 0 && !open && <p>{`Nothing is set up for ${of.name} in ${term.name} yet.`}</p>}
       {marking.length > 0 && <List title="Being marked" of={of} list={marking} nameOf={nameOf} />}
       {finished.length > 0 && <List title="Finished" of={of} list={finished} nameOf={nameOf} />}
     </>

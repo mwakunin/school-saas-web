@@ -3,16 +3,16 @@ import { type ClipboardEvent, type KeyboardEvent, useRef, useState } from "react
 
 import { counted } from "@/lib/counted";
 import { onDay } from "@/lib/dates";
+import { toFirstProblem } from "@/lib/first-problem";
 import { LEVELS } from "@/lib/levels";
 import {
   assessmentOf,
   boxOf,
+  inBox,
   type Marked,
   type OnRoll,
   type Part,
-  place,
   readBox,
-  readCells,
   savedBoxes,
   saveScores,
   tidied,
@@ -21,6 +21,7 @@ import {
   useMarksChanged,
 } from "@/lib/marks";
 import { useMe } from "@/lib/me";
+import { type Pasted, place, readCells } from "@/lib/paste-marks";
 import { fullName } from "@/lib/register";
 import { useDraft } from "@/lib/use-draft";
 import { cn } from "@/lib/utils";
@@ -33,11 +34,11 @@ import { Button } from "../ui/button";
 import { RowName, Table, TableHead, Td, Th, Tr } from "../ui/table";
 import { Finish } from "./finish";
 
-/** What a paste did, with what was there before in case it was the wrong column. */
+/** What a paste did, with what had been typed in those boxes, in case it was the wrong column. */
 interface Note {
   text: string;
   warnings: string[];
-  before: Record<string, string>;
+  before: [string, string | undefined][];
 }
 
 const BOX = "data-at";
@@ -48,11 +49,15 @@ const at = (row: number, column: number) => `${row},${column}`;
  * or one for each sub-strand. It moves with the arrows and Enter as a
  * spreadsheet does, and takes a column pasted from one.
  */
-export function MarkSheet({ marked, roll, parts, className }: {
+export function MarkSheet({ marked, roll, parts, strandId, reveal, className }: {
   marked: Marked;
   roll: OnRoll[];
-  /** The sub-strands, where levels are given. Null for one mark. */
+  /** All the sub-strands, where levels are given. Null for one mark. */
   parts: Part[] | null;
+  /** The strand on the page, if it is not all of them. */
+  strandId?: string;
+  /** Puts another strand on the page. */
+  reveal?: (strandId: string) => void;
   className: string;
 }) {
   const max = marked.maxScore;
@@ -60,33 +65,64 @@ export function MarkSheet({ marked, roll, parts, className }: {
   const userId = useMe().data?.userId ?? "";
   const client = useQueryClient();
   const changed = useMarksChanged();
-  const [typed, change] = useDraft(`marks:${userId}:${marked.id}`);
+  const [draft, change, kept] = useDraft(`marks:${userId}:${marked.id}`);
   const [here, setHere] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
+  /** Why a paste was not taken. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [sent, setSent] = useState(0);
   const sheet = useRef<HTMLDivElement>(null);
 
-  const columns: (Part | null)[] = parts ?? [null];
+  const columns: (Part | null)[] = parts?.filter(part => !strandId || part.strandId === strandId) ?? [null];
+  const onRoll = new Set(roll.map(({ enrollmentId }) => enrollmentId));
+  const partIds = new Set(parts ? parts.map(({ id }) => id) : [null]);
+  /** What was typed before it was set up another way, or for a pupil who is in another class now, has no box any more. */
+  const withBox = (boxes: Record<string, string>) => Object.fromEntries(Object.entries(boxes).filter(([box]) => {
+    const { enrollmentId, partId } = inBox(box);
+    return partIds.has(partId) && (marked.streamId === null || onRoll.has(enrollmentId));
+  }));
+  const typed = withBox(draft);
   const saved = savedBoxes(marked);
   const shown = (box: string) => typed[box] ?? saved[box] ?? "";
   const waiting = unsaved(typed, saved, max);
-  const wrong = waiting.filter(([, text]) => readBox(text, max).is === "wrong");
+  const wrong = waiting.filter(([, text]) => readBox(text, max).is === "wrong").map(([box]) => inBox(box));
+  const wrongHere = wrong.filter(({ enrollmentId }) => onRoll.has(enrollmentId));
 
   const save = useMutation({
-    mutationFn: (boxes: [string, string][]) => saveScores(marked.id, toScores(boxes, marked)),
+    mutationFn: (boxes: [string, string][]) => {
+      setSent(0);
+      return saveScores(marked.id, toScores(boxes, marked), setSent);
+    },
     onSuccess: async () => {
       await changed();
       const now = client.getQueryData(assessmentOf(marked.id).queryKey);
       // What reached the school is let go of. Anything typed since then stays.
       if (now)
-        change(old => Object.fromEntries(unsaved(old, savedBoxes(now), max)));
+        change(old => Object.fromEntries(unsaved(withBox(old), savedBoxes(now), max)));
     },
     onError: () => void changed(),
   });
 
   const put = (boxes: Record<string, string>) => {
-    save.reset();
+    // One save at a time: a second could arrive before the first, which would then undo it.
+    if (!save.isPending)
+      save.reset();
+    setRefused(null);
     change(old => ({ ...old, ...boxes }));
+  };
+
+  const press = () => {
+    if (wrong.length === 0) {
+      setNote(null);
+      save.mutate(waiting);
+      return;
+    }
+    const isShown = (partId: string | null) => columns.some(part => (part?.id ?? null) === partId);
+    const hidden = parts?.find(({ id }) => wrongHere.some(({ partId }) => partId === id));
+    if (hidden && !wrongHere.some(({ partId }) => isShown(partId)))
+      reveal?.(hidden.strandId);
+    toFirstProblem(sheet.current);
   };
 
   const goTo = (row: number, column: number) => {
@@ -115,26 +151,41 @@ export function MarkSheet({ marked, roll, parts, className }: {
     if (!cells)
       return;
     event.preventDefault();
-    const pasted = place(cells, roll, columns.map(part => part?.id ?? null), { row, column });
+    const pasted = place(cells, roll, columns.map(part => part?.id ?? null), { row, column }, max);
+    if ("why" in pasted) {
+      setRefused(pasted.why);
+      return;
+    }
+    const emptied = Object.entries(pasted.boxes).filter(([box, text]) => !text && shown(box)).length;
     setNote({
-      text: pasted.byNumber
-        ? `Marks for ${counted(pasted.pupils, "pupil", "pupils")} put in by admission number.`
-        : `Marks for ${counted(pasted.pupils, "pupil", "pupils")} put in, from ${fullName(roll[row]!)} down. Check that your sheet has the class in this order.`,
+      text: whatWentIn(pasted, columns, fullName(roll[row]!)),
       warnings: [
         pasted.strangers.length > 0 && `Not in ${className}: ${pasted.strangers.join(", ")}.`,
+        pasted.twice.length > 0 && `More than once in the sheet, so nothing was put in for them: ${pasted.twice.join(", ")}.`,
+        pasted.several && "The sheet had more than one column of figures. The last one was taken.",
+        emptied > 0 && `${counted(emptied, "box", "boxes")} that had something ${emptied === 1 ? "is" : "are"} empty now, as in the sheet.`,
         pasted.over > 0 && `The sheet had ${counted(pasted.over, "more row", "more rows")} than there are pupils here. Those were left out.`,
       ].filter(line => line !== false),
-      before: typed,
+      before: Object.keys(pasted.boxes).map(box => [box, typed[box]]),
     });
     put(pasted.boxes);
   };
 
+  const takeOut = ({ before }: Note) => {
+    const pasted = new Set(before.map(([box]) => box));
+    change(old => Object.fromEntries([
+      ...Object.entries(old).filter(([box]) => !pasted.has(box)),
+      ...before.flatMap(([box, text]) => text === undefined ? [] : [[box, text]]),
+    ]));
+    setNote(null);
+  };
+
   const read = (pupil: OnRoll) => readBox(shown(boxOf(pupil.enrollmentId, null)), max);
-  const without = max === null ? [] : roll.filter(pupil => read(pupil).is === "empty");
+  const withOne = new Set(Object.entries(saved).filter(([, text]) => text).map(([box]) => inBox(box).enrollmentId));
 
   return (
     <div className="space-y-4">
-      {open && waiting.length > 0 && !save.isPending && here === null && !note && (
+      {open && waiting.length > 0 && kept && !save.isPending && here === null && !note && (
         <p className="text-muted-foreground">Yellow boxes are not saved yet. They are kept on this computer until they are.</p>
       )}
       {!open && waiting.length > 0 && (
@@ -146,18 +197,11 @@ export function MarkSheet({ marked, roll, parts, className }: {
         <Alert role="status">
           <p>{note.text}</p>
           {note.warnings.map(line => <p key={line} className="font-semibold text-owed">{line}</p>)}
-          <LinkButton
-            onClick={() => {
-              change(() => note.before);
-              setNote(null);
-            }}
-          >
-            Take them out again
-          </LinkButton>
+          <LinkButton onClick={() => takeOut(note)}>Take them out again</LinkButton>
         </Alert>
       )}
 
-      {parts && <Key parts={parts} />}
+      {parts && <Key parts={columns.filter(part => part !== null)} />}
       {open && (
         <p className="hidden max-w-prose text-muted-foreground sm:block">
           Enter goes to the next pupil. A column copied from Excel can be pasted into the first box, and one with admission numbers beside it can be in any order.
@@ -255,32 +299,21 @@ export function MarkSheet({ marked, roll, parts, className }: {
         </Table>
       </div>
 
-      {open && (finishing && waiting.length === 0
-        ? <Finish marked={marked} without={without} onDone={() => setFinishing(false)} />
+      {open && (finishing && waiting.length === 0 && !save.isPending
+        ? <Finish marked={marked} without={roll.filter(({ enrollmentId }) => !withOne.has(enrollmentId))} className={className} onDone={() => setFinishing(false)} />
         : (
             <div className="sticky bottom-0 z-2 -mx-1 space-y-3 border-t-2 border-border bg-background px-1 py-3">
-              <SaveProblem error={save.error} unsure="They are kept on this computer, and saving them again does no harm." />
+              {waiting.length > 0 && !kept && <Alert variant="problem" role="alert">This browser cannot keep what you type. Save it before you close this page.</Alert>}
+              {refused && <Alert variant="problem" role="alert">{`Nothing was put in. ${refused}`}</Alert>}
+              <SaveProblem error={save.error} unsure={kept ? "They are kept on this computer, and saving them again does no harm." : "Saving them again does no harm. Do not close this page before they are saved."} />
+              {save.isError && sent > 0 && <p>{`${counted(sent, "change", "changes")} had been saved before that. The yellow boxes are the rest.`}</p>}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                {waiting.length > 0
-                  ? (
-                      <Button
-                        busy={save.isPending && "Saving…"}
-                        onClick={() => {
-                          if (wrong.length > 0) {
-                            sheet.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
-                            return;
-                          }
-                          setNote(null);
-                          save.mutate(waiting);
-                        }}
-                      >
-                        {`Save ${counted(waiting.length, "change", "changes")}`}
-                      </Button>
-                    )
+                {waiting.length > 0 || save.isPending
+                  ? <Button busy={save.isPending && "Saving…"} onClick={press}>{`Save ${counted(waiting.length, "change", "changes")}`}</Button>
                   : <Button variant="plain" onClick={() => setFinishing(true)}>Finish marking</Button>}
                 <p role="status">
                   {wrong.length > 0
-                    ? `${counted(wrong.length, "box needs", "boxes need")} putting right first.`
+                    ? `${counted(wrong.length, "box needs", "boxes need")} putting right first${wrongHere.length === 0 ? ", in another class" : ""}.`
                     : waiting.length === 0 && save.isSuccess ? "Saved." : ""}
                 </p>
               </div>
@@ -288,6 +321,13 @@ export function MarkSheet({ marked, roll, parts, className }: {
           ))}
     </div>
   );
+}
+
+function whatWentIn({ pupils, columns: [from, to], byNumber }: Pasted, columns: (Part | null)[], first: string): string {
+  const under = columns.slice(from, to).flatMap(part => part ? [part.code] : []);
+  const where = under.length > 1 ? ` under ${under[0]} to ${under.at(-1)}` : under.length === 1 ? ` under ${under[0]}` : "";
+  const what = `${under.length > 0 ? "Levels" : "Marks"} for ${counted(pupils, "pupil", "pupils")} put in${where}`;
+  return byNumber ? `${what} by admission number.` : `${what}, from ${first} down. Check that your sheet has the class in this order.`;
 }
 
 /** What the numbers over the columns stand for, and what to type under them. */
