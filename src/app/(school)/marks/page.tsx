@@ -15,7 +15,7 @@ import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { type Subject, subjects, taughtIn } from "@/lib/curriculum";
 import { onDay, today } from "@/lib/dates";
-import { type Assessment, assessmentsOf, KINDS, useMarksChanged } from "@/lib/marks";
+import { type Assessment, assessmentsOf, KINDS, satIn, useMarksChanged } from "@/lib/marks";
 import { useMe } from "@/lib/me";
 import { classesIn, ownClass, type SchoolClass, type SchoolShape, type Term } from "@/lib/school";
 import { useKept } from "@/lib/use-kept";
@@ -78,8 +78,9 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
 
   const nameOf = new Map(all.data.map(subject => [subject.id, subject.name]));
   const taught = taughtIn(all.data, of);
-  const marking = list.data.filter(one => !one.publishedAt);
-  const finished = list.data.filter(one => one.publishedAt).toReversed();
+  const here = satIn(of, list.data, all.data);
+  const marking = here.filter(one => !one.publishedAt);
+  const finished = here.filter(one => one.publishedAt).toReversed();
 
   return (
     <>
@@ -105,7 +106,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
           ? <NoSubjects subjects={all.data} />
           : <Button onClick={() => setOpen(true)}>Set up an assessment</Button>}
 
-      {list.data.length === 0 && !open && <p>{`Nothing is set up for ${of.name} in ${term.name} yet.`}</p>}
+      {here.length === 0 && !open && <p>{`Nothing is set up for ${of.name} in ${term.name} yet.`}</p>}
       {marking.length > 0 && <List title="Being marked" of={of} list={marking} nameOf={nameOf} />}
       {finished.length > 0 && <List title="Finished" of={of} list={finished} nameOf={nameOf} />}
     </>

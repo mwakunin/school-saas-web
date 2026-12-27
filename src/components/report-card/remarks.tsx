@@ -30,6 +30,7 @@ import { FIELD, TextField } from "../field";
 import { SaveProblem } from "../page-states";
 import { Refusals } from "../refusals";
 import { PlainLink, TextLink } from "../text-link";
+import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import type { Row } from "./card-list";
 import { Release } from "./release";
@@ -42,7 +43,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
   const userId = useMe().data?.userId ?? "";
   const client = useQueryClient();
   const refresh = useCardsChanged();
-  const [typed, change] = useDraft(`cards:${userId}:${term.id}:${of.id}`);
+  const [typed, change, kept] = useDraft(`cards:${userId}:${term.id}:${of.id}`);
   const [count, setCount] = useState(0);
   const [releasing, setReleasing] = useState(false);
   const [refused, setRefused] = useState<Refused<Row>[]>([]);
@@ -56,8 +57,8 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
   const wrong = rows.filter(({ card }) => daysProblem(shown(card, "days"), open)).length + Number(Boolean(openWrong));
 
   const save = useMutation({
-    mutationFn: () => oneByOne(
-      rows.filter(({ card }) => changesTo(card, typed, common)),
+    mutationFn: (changed: Row[]) => oneByOne(
+      changed,
       ({ card }) => answer(api.PATCH("/report-cards/{id}", { params: { path: { id: card.id } }, body: changesTo(card, typed, common)! })),
       (count, refused) => {
         setCount(count);
@@ -78,7 +79,9 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
   });
 
   const put = (box: string, text: string) => {
-    save.reset();
+    // One save at a time: a second could arrive before the first, which would then undo it.
+    if (!save.isPending)
+      save.reset();
     change(old => ({ ...old, [box]: text }));
   };
 
@@ -102,7 +105,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
     />
   );
 
-  if (releasing && waiting === 0) {
+  if (releasing && waiting === 0 && !save.isPending) {
     return (
       <>
         {refusals}
@@ -117,7 +120,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
         <h2>Comments and attendance</h2>
         <p className="max-w-prose text-muted-foreground">
           {head ? "The class teacher can write here too." : "The head writes their own comment, and gives the cards to the parents."}
-          {" What you type is kept on this computer until you save it."}
+          {kept && " What you type is kept on this computer until you save it."}
         </p>
       </div>
       <TextField
@@ -188,14 +191,15 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
       </div>
 
       {refusals}
-      {(waiting > 0 || head || save.isSuccess) && (
+      {(waiting > 0 || head || !save.isIdle) && (
         <div className="sticky bottom-0 z-2 -mx-1 space-y-3 border-t-2 border-border bg-background px-1 py-3">
-          <SaveProblem error={save.error} unsure="What you typed is kept on this computer, and saving it again does no harm." />
+          {waiting > 0 && !kept && <Alert variant="problem" role="alert">This browser cannot keep what you type. Save it before you close this page.</Alert>}
+          <SaveProblem error={save.error} unsure={kept ? "What you typed is kept on this computer, and saving it again does no harm." : "Saving it again does no harm. Do not close this page before it is saved."} />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {waiting > 0
+            {waiting > 0 || save.isPending
               ? (
                   <Button
-                    busy={save.isPending && `Saving ${Math.min(count + 1, waiting)} of ${waiting}…`}
+                    busy={save.isPending && `Saving ${Math.min(count + 1, save.variables.length)} of ${save.variables.length}…`}
                     onClick={() => {
                       if (wrong > 0) {
                         sheet.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
@@ -203,7 +207,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
                       }
                       setCount(0);
                       setRefused([]);
-                      save.mutate();
+                      save.mutate(rows.filter(({ card }) => changesTo(card, typed, common)));
                     }}
                   >
                     {`Save ${counted(waiting, "report card", "report cards")}`}
