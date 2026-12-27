@@ -137,7 +137,6 @@ export interface paths {
                             email: string | null;
                             logoUrl: string | null;
                             mpesaShortcode: string | null;
-                            mpesaCallbackToken: string | null;
                             /** Format: date-time */
                             mpesaUrlsRegisteredAt: string | null;
                             levelThresholds: string | number | boolean | unknown | {
@@ -224,7 +223,6 @@ export interface paths {
                                 email: string | null;
                                 logoUrl: string | null;
                                 mpesaShortcode: string | null;
-                                mpesaCallbackToken: string | null;
                                 /** Format: date-time */
                                 mpesaUrlsRegisteredAt: string | null;
                                 levelThresholds: string | number | boolean | unknown | {
@@ -378,7 +376,6 @@ export interface paths {
                             email: string | null;
                             logoUrl: string | null;
                             mpesaShortcode: string | null;
-                            mpesaCallbackToken: string | null;
                             /** Format: date-time */
                             mpesaUrlsRegisteredAt: string | null;
                             levelThresholds: string | number | boolean | unknown | {

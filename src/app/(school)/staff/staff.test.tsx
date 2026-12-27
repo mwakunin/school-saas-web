@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { fakeApi, show, spoken } from "@/test/fake-api";
 
@@ -20,6 +20,10 @@ const invitation = (over: object) => ({
   ...over,
 });
 const none = { status: 200, body: [] };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("asks before switching somebody off, and shows why the school refuses", async () => {
   const calls = fakeApi({
@@ -118,4 +122,30 @@ it("says what became of the last thing done to an invitation, and when the list 
   expect(await screen.findByText("They have accepted it")).toBeTruthy();
   expect(screen.queryByText("Sent a moment ago")).toBeNull();
   expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
+});
+
+it("does not go on saying that an invitation is on its way once its email has failed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let emailStatus = "sent";
+  const calls = fakeApi({
+    "GET /memberships": none,
+    "GET /invitations": () => ({ status: 200, body: [invitation({ emailStatus })] }),
+    "POST /invitations/i1/resend": () => {
+      emailStatus = "queued";
+      return { status: 200, body: invitation({ emailStatus }) };
+    },
+  });
+  const { user } = show(<Staff />);
+  await user.click(await screen.findByRole("button", { name: spoken("Send again to Mary Odhiambo") }));
+  expect((await screen.findByRole("status")).textContent).toBe("The invitation to Mary Odhiambo is on its way again.");
+  expect(await screen.findByText(/^On its way\./)).toBeTruthy();
+
+  emailStatus = "failed";
+  await vi.advanceTimersByTimeAsync(5_500);
+  expect(await screen.findByText(/could not be delivered/)).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
+  // Nothing is left to wait for.
+  const asked = calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(calls).toHaveLength(asked);
 });

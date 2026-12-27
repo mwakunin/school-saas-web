@@ -3,9 +3,9 @@
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 
-import { Refusal } from "@/lib/api/answer";
 import { useMe } from "@/lib/me";
 import { homeOf, mayOpen, placeAt } from "@/lib/places";
+import { useDoor } from "@/lib/use-door";
 
 import { DoorPage } from "./door-page";
 import { FindChildren } from "./find-children";
@@ -19,30 +19,10 @@ import { TextLink } from "./text-link";
  * ran.
  */
 export function Gate({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const path = usePathname();
   const me = useMe();
+  const status = useDoor(me.error);
 
-  const status = me.error instanceof Refusal ? me.error.status : null;
-  const signedOut = status === 401;
-
-  useEffect(() => {
-    if (signedOut)
-      router.replace(`/sign-in?next=${encodeURIComponent(path + window.location.search)}`);
-  }, [signedOut, path, router]);
-
-  useEffect(() => {
-    // The Back button can bring a page back from the browser's memory as it
-    // was, after its owner signed out of a shared computer.
-    const comeBack = (event: PageTransitionEvent) => {
-      if (event.persisted)
-        window.location.reload();
-    };
-    window.addEventListener("pageshow", comeBack);
-    return () => window.removeEventListener("pageshow", comeBack);
-  }, []);
-
-  if (signedOut)
+  if (status === 401)
     return null;
 
   if (status === 404) {

@@ -135,7 +135,7 @@ it("shows the report card for a term that has one, and the marks so far for one 
 
   // What the card said that day, not what the marks have come to since.
   const card = within(screen.getByRole("table", { name: "Report card, Term 1, 2026", hidden: true }));
-  expect(card.getAllByRole("row", { hidden: true })[1]!.textContent).toBe("Mathematics60.003 of 28");
+  expect(card.getAllByRole("row", { hidden: true })[1]!.textContent).toBe("Mathematics60.003 of 289 in grade");
   expect(screen.queryByRole("table", { name: "Results for Term 1, 2026", hidden: true })).toBeNull();
   expect(screen.getByText("Present 58 of 62 days.")).toBeTruthy();
   expect(screen.getByRole("link", { name: spoken("Print or keep it (Term 1, 2026)"), hidden: true }).getAttribute("href")).toBe("/api/portal/children/amina/report-cards/card/pdf");

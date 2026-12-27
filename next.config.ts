@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
     ? [
         { source: "/api/auth/:path*", has: school, destination: `${atSchool}/api/auth/:path*` },
         { source: "/api/:path*", has: school, destination: `${atSchool}/:path*` },
+        // Without a school: the operator's pages, and the check of a printed document.
+        { source: "/api/auth/:path*", destination: `${api.origin}/api/auth/:path*` },
+        { source: "/api/:path*", destination: `${api.origin}/:path*` },
       ]
     : [],
 

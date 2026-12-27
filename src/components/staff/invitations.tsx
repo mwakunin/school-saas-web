@@ -33,12 +33,18 @@ const ALL = Object.keys(ROLE_HINTS) as StaffRole[];
 export function Invitations({ at, roles = ALL }: { at: InvitationsAt; roles?: StaffRole[] }) {
   const client = useQueryClient();
   const [inviting, setInviting] = useState(false);
-  const list = useQuery({ queryKey: at.key, queryFn: at.list });
+  const list = useQuery({
+    queryKey: at.key,
+    queryFn: at.list,
+    // An email leaves after the answer, so what became of it is asked for until it is known.
+    refetchInterval: ({ state }) => state.data?.some(one => one.emailStatus === "queued") && 5_000,
+  });
   const onSettled = () => client.invalidateQueries({ queryKey: at.key });
   const invite = useMutation({ mutationFn: at.invite, onSuccess: () => setInviting(false), onSettled });
   const resend = useMutation({ mutationFn: ({ id }: Invitation) => at.resend(id), onSettled });
   const withdraw = useMutation({ mutationFn: ({ id }: Invitation) => at.withdraw(id), onSettled });
   const busy = resend.isPending || withdraw.isPending;
+  const failed = list.data?.some(one => one.id === resend.variables?.id && one.emailStatus === "failed");
 
   return (
     <section aria-labelledby="invitations" className="space-y-3">
@@ -86,7 +92,7 @@ export function Invitations({ at, roles = ALL }: { at: InvitationsAt; roles?: St
               </ul>
             )}
       <Problem error={resend.error ?? withdraw.error} />
-      {resend.isSuccess && !busy && <Alert variant="done" role="status">{`The invitation to ${resend.variables.name} is on its way again.`}</Alert>}
+      {resend.isSuccess && !busy && !failed && <Alert variant="done" role="status">{`The invitation to ${resend.variables.name} is on its way again.`}</Alert>}
       {inviting
         ? (
             <InviteForm

@@ -11,15 +11,17 @@ interface Area {
   name: string;
   meanScore: number | null;
   overallLevel: string | null;
-  streamPosition: number | null;
-  outOf: number | null;
+  /** Absent, like the places in the grade and the strands, where only the subjects are known. */
+  streamPosition?: number | null;
+  gradePosition?: number | null;
+  outOf?: number | null;
   competencies?: CardSnapshot["learningAreas"][number]["competencies"];
 }
 
 /** What a report card says, to read here instead of on paper. */
 export function Card({ title, snapshot, classTeacherComment, headComment, attendancePresent, attendanceTotal }: {
   title: string;
-  snapshot: CardSnapshot;
+  snapshot: Pick<CardSnapshot, "learningAreas" | "showsPositions">;
   classTeacherComment: string | null;
   headComment: string | null;
   attendancePresent: number | null;
@@ -38,7 +40,7 @@ export function Card({ title, snapshot, classTeacherComment, headComment, attend
 /** A term's subjects, each with its strands under it, for the columns that have something in them. */
 export function SubjectTable({ caption, areas, places: published = true }: { caption: string; areas: Area[]; places?: boolean }) {
   const marks = areas.some(area => area.meanScore !== null);
-  const places = published && areas.some(area => area.streamPosition !== null);
+  const places = published && areas.some(area => area.streamPosition);
   const said = areas.flatMap(area => [area.overallLevel, ...(area.competencies ?? []).map(strand => strand.level)]);
   const levels = LEVELS.filter(({ level }) => said.includes(level));
   return (
@@ -51,14 +53,19 @@ export function SubjectTable({ caption, areas, places: published = true }: { cap
           {levels.length > 0 && <Th>Level</Th>}
         </TableHead>
         <tbody>
-          {areas.map(({ name, meanScore, overallLevel, streamPosition, outOf, competencies: strands = [] }) => {
+          {areas.map(({ name, meanScore, overallLevel, streamPosition, gradePosition, outOf, competencies: strands = [] }) => {
             const joined = strands.length > 0 && "border-b-0";
             return (
               <Fragment key={name}>
                 <Tr>
                   <RowName className={cn(joined)}>{name}</RowName>
                   {marks && <Td figure className={cn(joined)}>{meanScore !== null && outOf100(meanScore)}</Td>}
-                  {places && <Td figure className={cn(joined)}>{streamPosition !== null && `${streamPosition} of ${outOf}`}</Td>}
+                  {places && (
+                    <Td figure className={cn(joined)}>
+                      {streamPosition && `${streamPosition} of ${outOf}`}
+                      {gradePosition && <span className="block text-base text-muted-foreground">{`${gradePosition} in grade`}</span>}
+                    </Td>
+                  )}
                   {levels.length > 0 && <Td className={cn(joined)}><LevelName level={overallLevel} /></Td>}
                 </Tr>
                 {strands.map(({ code, title, level }, at) => {
