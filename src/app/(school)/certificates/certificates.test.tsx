@@ -1,8 +1,8 @@
 import { screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { today } from "@/lib/dates";
-import { fakeApi, show, spoken } from "@/test/fake-api";
+import { comeBackLater, fakeApi, show, spoken } from "@/test/fake-api";
 import { NEXT_YEAR, schoolAnswers, signedIn, stream, term, YEAR } from "@/test/school";
 
 import Certificates from "./page";
@@ -27,6 +27,10 @@ const base = {
   "GET /streams/6b/roll": list([onRoll("a", "Amina"), onRoll("b", "Brian"), onRoll("c", "Chebet", "2026-09-10"), onRoll("d", "Dan"), onRoll("e", "Edna")]),
   "GET /term-results": list(["a", "b", "c", "e"].map(result)),
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("issues them to those who finished with results, and says who was refused", async () => {
   let issued = [certificate("e")];
@@ -97,4 +101,33 @@ it("says when they can be issued, where no class has finished", async () => {
   show(<Certificates />);
   expect(await screen.findByText(/Term 3, 2026 ends on .*2100/)).toBeTruthy();
   expect(screen.queryByLabelText("Class")).toBeNull();
+});
+
+it("leaves out somebody who left early also when their results come later", async () => {
+  let results = ["a", "b"].map(result);
+  fakeApi({ ...base, "GET /term-results": () => list(results), "GET /transition-certificates": list([]) });
+  const { user } = show(<Certificates />);
+  await user.click(await screen.findByRole("checkbox", { name: /^Brian/ }));
+  expect(screen.getByText(/so no certificate: Chebet Otieno/)).toBeTruthy();
+  results = ["a", "b", "c", "e"].map(result);
+  comeBackLater();
+  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /^Chebet/ })).checked).toBe(false);
+  // What was ticked by hand stays, and who stayed to the end is in.
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /^Brian/ }).checked).toBe(false);
+  expect(screen.getByRole("button", { name: "Issue 2 certificates" })).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: /^Chebet/ }));
+  expect(screen.getByRole("button", { name: "Issue 3 certificates" })).toBeTruthy();
+});
+
+it("keeps the comment as it is while certificates are printed with it", async () => {
+  const first = Promise.withResolvers<{ status: number; body: unknown }>();
+  const calls = fakeApi({ ...base, "GET /transition-certificates": list([]), [POST]: () => first.promise });
+  const { user } = show(<Certificates />);
+  await user.type(await screen.findByLabelText("Your comment, if any"), "Go well.");
+  await user.click(screen.getByRole("button", { name: "Issue 3 certificates" }));
+  await user.type(screen.getByLabelText("Your comment, if any"), " And write.");
+  first.resolve({ status: 201, body: certificate("a") });
+  await screen.findByText("3 certificates issued.");
+  expect(calls.filter(call => call.to === POST).map(call => (call.body as { headComment: string }).headComment)).toEqual(["Go well.", "Go well.", "Go well."]);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Your comment, if any").value).toBe("Go well.");
 });

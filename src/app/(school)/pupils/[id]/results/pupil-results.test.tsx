@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { fakeApi, show } from "@/test/fake-api";
+import { comeBackLater, fakeApi, show } from "@/test/fake-api";
 import { pupil, schoolAnswers, signedIn, stream, term, YEAR } from "@/test/school";
 import { params } from "@/test/setup";
 
@@ -9,6 +9,9 @@ import PupilResults from "./page";
 
 beforeEach(() => {
   params.id = "amina";
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const list = (body: unknown[]) => ({ status: 200, body });
@@ -89,4 +92,18 @@ it("leaves places out where the school publishes none", async () => {
   show(<PupilResults />);
   await screen.findByRole("table");
   expect(screen.queryByText(/of 28/)).toBeNull();
+});
+
+it("says so when a term of it could not be brought up to date", async () => {
+  let down = false;
+  fakeApi({
+    ...base,
+    "GET /report-cards": call => down && call.query.termId === "t2" ? { status: 429, body: { message: "Too many requests" } } : base["GET /report-cards"](call),
+  });
+  show(<PupilResults />);
+  await screen.findAllByRole("table");
+  expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+  down = true;
+  comeBackLater();
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
 });

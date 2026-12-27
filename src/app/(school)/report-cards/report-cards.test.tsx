@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { changesTo, daysOpen, daysProblem, openProblem, type ReportCard } from "@/lib/report-cards";
+import { changesTo, daysOpen, daysProblem, openFor, openProblem, type ReportCard, stillTyped } from "@/lib/report-cards";
 import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
 import { schoolAnswers, signedIn, stream } from "@/test/school";
 import { went } from "@/test/setup";
@@ -82,7 +82,39 @@ it("sends only what is new, and attendance always whole", () => {
   // Nobody's days are typed, so how long the school was open belongs on no card.
   expect(changesTo(card("b"), { open: "61" }, "")).toBeNull();
   // Somebody who came late keeps their own number of days when another pupil's is changed.
-  expect(changesTo(card("c", { attendancePresent: 20, attendanceTotal: 30 }), { "card-a:days": "60" }, "62")).toBeNull();
+  const late = card("c", { attendancePresent: 20, attendanceTotal: 30 });
+  expect(changesTo(late, { "card-a:days": "60" }, "62")).toBeNull();
+  // And it is that number their days are checked against, as it is what is sent with them.
+  expect(changesTo(late, { "card-c:days": "31" }, "62")).toEqual({ attendancePresent: 31, attendanceTotal: 30 });
+  expect(daysProblem("31", openFor(late, {}, "62"))).toBe("More than 30");
+  expect(openFor(late, { open: "61" }, "62")).toBe("61");
+  expect(openFor(card("b"), {}, "62")).toBe("62");
+  // As the school gives them back.
+  expect(changesTo(saved, { "card-a:days": "058", "open": "062" }, "62")).toBeNull();
+});
+
+it("lets go of what is typed only once it is on every card it is for", () => {
+  const typed = { "open": "062", "card-a:days": "058", "card-b:days": "60", "card-b:teacher": " Good " };
+  const a = card("a", { attendancePresent: 58, attendanceTotal: 62 });
+  // The other was refused, and has no number of days for the school yet.
+  expect(stillTyped(typed, [a, card("b")])).toEqual({ "open": "062", "card-b:days": "60", "card-b:teacher": " Good " });
+  expect(stillTyped(typed, [a, card("b", { attendancePresent: 60, attendanceTotal: 40, classTeacherComment: "Good" })])).toEqual({ open: "062" });
+  expect(stillTyped(typed, [a, card("b", { attendancePresent: 60, attendanceTotal: 62, classTeacherComment: "Good" })])).toEqual({});
+  // Nobody can write on a card its parents have, so it holds nothing back.
+  expect(stillTyped({ open: "62" }, [a, card("b", { attendancePresent: 30, attendanceTotal: 40, releasedAt: "2026-03-25T08:00:00Z" })])).toEqual({});
+});
+
+it("checks the days of somebody who came late against their own number", async () => {
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": list([card("a", { attendancePresent: 58, attendanceTotal: 62 }), card("b", { attendancePresent: 60, attendanceTotal: 62 }), card("c", { attendancePresent: 20, attendanceTotal: 30 })]),
+  });
+  const { user } = show(<ReportCards />);
+  await user.clear(await screen.findByLabelText("Days present, Chebet Rono"));
+  await user.type(box("Days present, Chebet Rono"), "31");
+  expect(screen.getByText("More than 30.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(calls.some(call => call.to === PATCH("c"))).toBe(false);
 });
 
 it("makes the cards of those with results, and says who was refused and who has none", async () => {

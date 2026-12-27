@@ -84,7 +84,7 @@ function InClass({ of, term }: Finishing) {
 
   return (
     <>
-      <Stale query={issued} />
+      <Stale query={[issued, results, roll]} />
       {done && done.issued > 0 && <Alert variant="done" role="status">{`${counted(done.issued, "certificate", "certificates")} issued.`}</Alert>}
       <Refusals of={done?.left ?? []} undone={["certificate was not issued", "certificates were not issued"]} nameOf={fullName} hrefOf={pupil => `/pupils/${pupil.studentId}/results`} />
       {roll.data!.length === 0 && <p role="status">{`Nobody was in ${of.name} in ${term.name}.`}</p>}
@@ -104,10 +104,12 @@ function InClass({ of, term }: Finishing) {
 
 function Issue({ of, term, ready, onDone }: Finishing & { ready: OnRoll[]; onDone: (done: { issued: number; left: Refused<OnRoll>[] }) => void }) {
   const changed = useCertificatesChanged();
-  const [out, setOut] = useState<ReadonlySet<string>>(() => new Set(ready.filter(pupil => leftEarly(pupil, { term })).map(pupil => pupil.enrollmentId)));
+  /** Whom somebody has ticked or left out by hand. For the rest, also those whose results come later, it goes by whether they stayed. */
+  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [comment, setComment] = useState("");
   const [count, setCount] = useState(0);
   const soFar = useRef<{ count: number; left: Refused<OnRoll>[] }>({ count: 0, left: [] });
+  const out = new Set(ready.filter(pupil => !(picked.get(pupil.enrollmentId) ?? !leftEarly(pupil, { term }))).map(pupil => pupil.enrollmentId));
   const going = ready.filter(pupil => !out.has(pupil.enrollmentId));
 
   const issue = useMutation({
@@ -153,7 +155,7 @@ function Issue({ of, term, ready, onDone }: Finishing & { ready: OnRoll[]; onDon
             labelOf={pupil => `${fullName(pupil)}, ${pupil.admissionNumber}`}
             hintOf={pupil => leftEarly(pupil, { term }) ? `Left the class on ${onDay(pupil.endedOn!)}` : undefined}
             out={out}
-            onChange={setOut}
+            onChange={next => setPicked(new Map([...picked, ...ready.map(({ enrollmentId }) => [enrollmentId, !next.has(enrollmentId)] as const)]))}
             disabled={issue.isPending}
             tried={tried}
           />
@@ -161,6 +163,7 @@ function Issue({ of, term, ready, onDone }: Finishing & { ready: OnRoll[]; onDon
             label="Your comment, if any"
             hint="The same one is printed on each. For a comment of their own, tick one pupil at a time."
             maxLength={2000}
+            disabled={issue.isPending}
             value={comment}
             onChange={event => setComment(event.target.value)}
           />

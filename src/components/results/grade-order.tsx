@@ -12,8 +12,14 @@ export function GradeOrder({ term, grade }: { term: Term; grade: Grade }) {
   const order = useQuery(orderOf(term.id, { gradeLevelId: grade.id }));
   if (!order.data)
     return <Waiting query={order} />;
-  if (order.data.length === 0)
-    return <p role="status">{`There are no marks for ${grade.name} in the results of ${term.name}.`}</p>;
+  if (order.data.length === 0) {
+    return (
+      <>
+        <Stale query={order} />
+        <p role="status">{`There are no marks for ${grade.name} in the results of ${term.name}.`}</p>
+      </>
+    );
+  }
   return (
     <>
       <Stale query={order} />

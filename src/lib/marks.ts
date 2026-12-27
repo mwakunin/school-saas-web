@@ -6,6 +6,7 @@ import type { paths } from "./api/schema";
 import { type Strand, type Subject, taughtIn, titleOf } from "./curriculum";
 import { type Level, LEVELS, levelNamed } from "./levels";
 import { PUPILS } from "./register";
+import { sameSession } from "./session";
 
 /** Assessments and their marks, and the results worked out from them. */
 export const MARKS = ["marks"] as const;
@@ -158,7 +159,9 @@ const AT_ONCE = 500;
 
 /** `onSaved` is told how many are saved so far, which stay saved when a later part is not. */
 export async function saveScores(id: string, scores: Score[], onSaved: (count: number) => void): Promise<void> {
+  const checkSession = sameSession();
   for (let from = 0; from < scores.length; from += AT_ONCE) {
+    checkSession();
     await answer(api.PUT("/assessments/{id}/scores", { params: { path: { id } }, body: { scores: scores.slice(from, from + AT_ONCE) } }));
     onSaved(Math.min(from + AT_ONCE, scores.length));
   }

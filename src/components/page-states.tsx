@@ -50,14 +50,15 @@ export function Waiting({ query }: { query: Asked }) {
   return <p role="status" className="py-8 text-muted-foreground">Loading…</p>;
 }
 
-/** Over figures that are on the page but could not be brought up to date. */
-export function Stale({ query }: { query: Asked }) {
-  if (!query.data || !query.error)
+/** Over figures that are on the page but could not be brought up to date. Give it all that the page is made from. */
+export function Stale({ query }: { query: Asked | Asked[] }) {
+  const failed = [query].flat().filter(one => one.data && one.error);
+  if (failed.length === 0)
     return null;
   return (
     <Alert variant="problem" role="alert" className="flex flex-wrap items-center justify-between gap-3">
       <span>What is shown here could not be refreshed, and may be out of date.</span>
-      <Button variant="plain" onClick={() => query.refetch()} busy={query.isFetching && "Trying again…"}>Try again</Button>
+      <Button variant="plain" onClick={() => failed.forEach(one => one.refetch())} busy={failed.some(one => one.isFetching) && "Trying again…"}>Try again</Button>
     </Alert>
   );
 }
