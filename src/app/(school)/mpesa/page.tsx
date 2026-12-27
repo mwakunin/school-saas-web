@@ -12,7 +12,7 @@ import { TextLink } from "@/components/text-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RowName, Table, TableHead, Td, Th } from "@/components/ui/table";
-import { answer } from "@/lib/api/answer";
+import { answer, NoAnswer, said } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
 import { atTime } from "@/lib/dates";
@@ -70,17 +70,26 @@ function Transactions({ view }: { view: View }) {
       let matched = 0;
       let after: string | undefined;
       do {
-        const pass = await answer(api.POST("/mpesa/transactions/match", { body: { after } }));
-        matched += pass.allocated;
-        after = pass.remaining > 0 ? pass.nextCursor ?? undefined : undefined;
+        try {
+          const pass = await answer(api.POST("/mpesa/transactions/match", { body: { after } }));
+          matched += pass.allocated;
+          after = pass.remaining > 0 ? pass.nextCursor ?? undefined : undefined;
+        }
+        catch (error) {
+          // It goes a batch at a time, and each is saved by itself. What the earlier ones matched stands.
+          if (matched === 0)
+            throw error;
+          return { matched, stopped: true };
+        }
       } while (after);
-      return matched;
+      return { matched, stopped: false };
     },
-    onSuccess: matched => setNews({
-      text: matched === 0
-        ? "None of them has a pupil's admission number, so they need you."
-        : `${counted(matched, "payment was", "payments were")} matched by admission number.`,
-    }),
+    onSuccess: ({ matched, stopped }) => {
+      const were = `${counted(matched, "payment was", "payments were")} matched by admission number`;
+      setNews(stopped
+        ? { text: `${were}, and then it stopped. Press “Try matching again” for the rest.`, unexpected: true }
+        : { text: matched === 0 ? "None of them has a pupil's admission number, so they need you." : `${were}.` });
+    },
     onSettled: () => client.invalidateQueries({ queryKey: MONEY }),
   });
 
@@ -94,7 +103,7 @@ function Transactions({ view }: { view: View }) {
           {!data
             ? "M-Pesa payments"
             : waiting === 0
-              ? "Every M-Pesa payment has a pupil"
+              ? "No M-Pesa payment is waiting"
               : `${counted(waiting, "M-Pesa payment", "M-Pesa payments")} waiting for a pupil, ${kes(data.unmatchedCents)}`}
         </PageTitle>
         <p className="text-muted-foreground">
@@ -191,69 +200,73 @@ function Settled({ view, rows, onDone }: {
   const putBack = useMutation({
     mutationFn: (row: Transaction) => answer(api.POST("/mpesa/transactions/{id}/requeue", { params: { path: { id: row.id } } })),
     onSuccess: (_, row) => onDone({ text: `${kes(row.amountCents)} is back with the payments that are waiting.` }),
+    // Said above the list, because the row may have left it, and the last one takes the list with it.
+    onError: (error, row) => onDone({
+      text: error instanceof NoAnswer
+        ? `There was no answer, so this ${kes(row.amountCents)} may or may not be put back. If it is not in this list, it is.`
+        : said(error),
+      unexpected: true,
+    }),
     onSettled: () => client.invalidateQueries({ queryKey: MONEY }),
   });
 
   return (
-    <>
-      <Problem error={putBack.error} />
-      <div className="overflow-x-auto">
-        <Table caption={view.show === "aside" ? "Payments set aside" : "Payments matched"}>
-          <TableHead>
-            <Th>Payment</Th>
-            <Th from="md">From</Th>
-            <Th from="md">Account typed</Th>
-            <Th figure>KES</Th>
-            <Th>{view.show === "aside" ? "Why" : "Pupil"}</Th>
-            {view.show === "aside" && <Th><span className="sr-only">Put back</span></Th>}
-          </TableHead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={row.id}>
-                <RowName>
-                  {row.transactionId}
-                  <span className="block text-base text-muted-foreground">{atTime(row.transactedAt)}</span>
-                  {/* On a phone the next two columns are said here instead. */}
-                  <span className="block text-base md:hidden">{row.payerName}</span>
-                  {row.accountReference && <span className="block text-base md:hidden">{`For ${row.accountReference}`}</span>}
-                </RowName>
-                <Td from="md">
-                  {row.payerName}
-                  <span className="block text-base text-muted-foreground">{phone(row.msisdn)}</span>
-                </Td>
-                <Td from="md">{row.accountReference}</Td>
-                <Td figure>{shillings(row.amountCents)}</Td>
-                {view.show === "aside"
-                  ? (
-                      <>
-                        <Td>{row.statusReason}</Td>
-                        <Td figure>
-                          <Button
-                            variant="plain"
-                            onClick={() => putBack.mutate(row)}
-                            disabled={putBack.isPending}
-                            busy={putBack.isPending && putBack.variables.id === row.id && "Putting back…"}
-                          >
-                            Put back
-                          </Button>
-                        </Td>
-                      </>
-                    )
-                  : (
-                      <Td>
-                        {row.matchedTo && (
-                          <>
-                            <TextLink href={`/pupils/${row.matchedTo.studentId}`}>{row.matchedTo.name}</TextLink>
-                            <span className="block text-base text-muted-foreground">{row.matchedTo.admissionNumber}</span>
-                          </>
-                        )}
+    <div className="overflow-x-auto">
+      <Table caption={view.show === "aside" ? "Payments set aside" : "Payments matched"}>
+        <TableHead>
+          <Th>Payment</Th>
+          <Th from="md">From</Th>
+          <Th from="md">Account typed</Th>
+          <Th figure>KES</Th>
+          <Th>{view.show === "aside" ? "Why" : "Pupil"}</Th>
+          {view.show === "aside" && <Th><span className="sr-only">Put back</span></Th>}
+        </TableHead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.id}>
+              <RowName>
+                {row.transactionId}
+                <span className="block text-base text-muted-foreground">{atTime(row.transactedAt)}</span>
+                {/* On a phone the next two columns are said here instead. */}
+                <span className="block text-base md:hidden">{row.payerName}</span>
+                {row.accountReference && <span className="block text-base md:hidden">{`For ${row.accountReference}`}</span>}
+              </RowName>
+              <Td from="md">
+                {row.payerName}
+                <span className="block text-base text-muted-foreground">{phone(row.msisdn)}</span>
+              </Td>
+              <Td from="md">{row.accountReference}</Td>
+              <Td figure>{shillings(row.amountCents)}</Td>
+              {view.show === "aside"
+                ? (
+                    <>
+                      <Td>{row.statusReason}</Td>
+                      <Td figure>
+                        <Button
+                          variant="plain"
+                          onClick={() => putBack.mutate(row)}
+                          disabled={putBack.isPending}
+                          busy={putBack.isPending && putBack.variables.id === row.id && "Putting back…"}
+                        >
+                          Put back
+                        </Button>
                       </Td>
-                    )}
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </div>
-    </>
+                    </>
+                  )
+                : (
+                    <Td>
+                      {row.matchedTo && (
+                        <>
+                          <TextLink href={`/pupils/${row.matchedTo.studentId}`}>{row.matchedTo.name}</TextLink>
+                          <span className="block text-base text-muted-foreground">{row.matchedTo.admissionNumber}</span>
+                        </>
+                      )}
+                    </Td>
+                  )}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </div>
   );
 }

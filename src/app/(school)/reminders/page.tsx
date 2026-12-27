@@ -42,7 +42,9 @@ function Compose() {
       params: { header: { "idempotency-key": key } },
       body: { ...request, dryRun: false },
     })),
-    onDone: sent => router.push(`/reminders/${sent.batchId}`),
+    // Nobody is pulled away from another page. Coming back here, they can send
+    // it again, which sends nothing and opens the texts that went.
+    onDone: (sent, here) => here && router.push(`/reminders/${sent.batchId}`),
   });
 
   // As this page starts out, unless it was left before anybody knew whether the texts had gone.
