@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { changesTo, daysOpen, daysProblem, openProblem, type ReportCard } from "@/lib/report-cards";
 import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
@@ -40,6 +40,7 @@ const card = (pupil: string, over: Partial<ReportCard> = {}): ReportCard => ({
 } as ReportCard);
 
 const mine = { ...stream("4b", 4, "Blue"), classTeacherId: "me" };
+const maths = { id: "maths", schoolId: "s", gradeLevelId: null, name: "Mathematics", code: null, isCore: true, sequence: 1 };
 const base = {
   ...signedIn("admin"),
   ...schoolAnswers({ streams: [mine, stream("4g", 4, "Green")] as never }),
@@ -47,7 +48,14 @@ const base = {
   "GET /report-cards": list([]),
   "GET /term-results": list([result("a"), result("b")]),
   "GET /assessments": list([assessment("Opener", "2026-03-19T08:00:00Z")]),
+  "GET /learning-areas": list([maths, { ...maths, id: "music", name: "Music", gradeLevelId: "g5" }]),
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
 const PATCH = (pupil: string) => `PATCH /report-cards/card-${pupil}`;
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 
@@ -81,7 +89,7 @@ it("makes the cards of those with results, and says who was refused and who has 
   let made: ReportCard[] = [];
   const calls = fakeApi({
     ...base,
-    "GET /assessments": list([assessment("Opener", "2026-03-22T08:00:00Z"), assessment("End", null)]),
+    "GET /assessments": list([assessment("Opener", "2026-03-22T08:00:00Z"), assessment("End", null), { ...assessment("Song", null), streamId: null, learningAreaId: "music" }]),
     "GET /report-cards": () => list(made),
     "POST /report-cards/finalise": ({ body }) => {
       if ((body as { enrollmentId: string }).enrollmentId === "e-b")
@@ -155,6 +163,40 @@ it("has the class teacher write the days and their comment, and keeps them until
   expect(calls.findLast(call => call.to === PATCH("a"))?.body).toEqual({ classTeacherComment: "Reads well.", attendancePresent: 58, attendanceTotal: 62 });
   expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
   expect(Object.keys(localStorage).filter(key => key.startsWith("draft:"))).toEqual([]);
+});
+
+it("sends one save at a time, and says so when the browser does not keep what is typed", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  let cards = [card("a")];
+  let arrive = () => {};
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": () => list(cards),
+    [PATCH("a")]: async ({ body }) => {
+      await new Promise<void>(resolve => arrive = resolve);
+      cards = [{ ...cards[0]!, ...body as object }];
+      return { status: 200, body: cards[0] };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.type(await screen.findByLabelText("Head’s comment, Amina Hassan"), "Well");
+  expect(screen.getByRole("alert").textContent).toContain("This browser cannot keep what you type");
+  expect(screen.queryByText(/kept on this computer/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  await user.type(box("Head’s comment, Amina Hassan"), " done");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Saving 1 of 1…" }).disabled).toBe(true);
+  await user.clear(box("Head’s comment, Amina Hassan"));
+  // As it was, but the first is still on its way.
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+  await user.type(box("Head’s comment, Amina Hassan"), "Well done");
+  await act(async () => arrive());
+
+  await user.click(await screen.findByRole("button", { name: "Save 1 report card" }));
+  await act(async () => arrive());
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(calls.filter(call => call.to === PATCH("a")).map(call => call.body)).toEqual([{ headComment: "Well" }, { headComment: "Well done" }]);
 });
 
 it("gives a teacher of another class the cards to read and print, and nothing to write", async () => {
