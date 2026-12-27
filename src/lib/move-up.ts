@@ -21,15 +21,16 @@ export interface Left {
 /**
  * Moves pupils one at a time, and carries on past one the API refuses. A lost
  * connection stops it: whoever was moved has left the class by then, so
- * starting again takes only the rest.
+ * starting again takes only the rest. `onEach` hears how far it is and who was
+ * refused so far, which is all that is known when it stops.
  */
-export async function moveUp({ pupils, goal, on, onMoved }: {
+export async function moveUp({ pupils, goal, on, onEach }: {
   pupils: Listed[];
   goal: Goal;
   /** The first day in the new class, or the last day here. */
   on: string;
-  onMoved: (count: number) => void;
-}): Promise<Left[]> {
+  onEach: (count: number, left: Left[]) => void;
+}): Promise<void> {
   const left: Left[] = [];
   for (const [done, pupil] of pupils.entries()) {
     const params = { path: { id: pupil.id } };
@@ -44,7 +45,6 @@ export async function moveUp({ pupils, goal, on, onMoved }: {
         throw error;
       left.push({ pupil, why: error.message });
     }
-    onMoved(done + 1);
+    onEach(done + 1, [...left]);
   }
-  return left;
 }

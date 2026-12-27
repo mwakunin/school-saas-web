@@ -156,3 +156,43 @@ it("asks before taking somebody off the record", async () => {
   await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText(/Nobody yet/)).toBeTruthy();
 });
+
+it("keeps the number as it was sent while it looks for who has it", async () => {
+  let answer!: () => void;
+  fakeApi({
+    ...signedIn("bursar"),
+    [GET]: ofPupil(),
+    "GET /guardians": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: [mum] });
+    }),
+  });
+  const { user } = show(<PupilRecord />);
+  await user.click(await screen.findByRole("button", { name: "Add a parent or guardian" }));
+  await user.type(screen.getByLabelText("Their mobile number"), "0712 345 678{Enter}");
+  await screen.findByRole("button", { name: "Looking…" });
+  await user.clear(screen.getByLabelText("Their mobile number")).catch(() => undefined);
+  await user.type(screen.getByLabelText("Their mobile number"), "0722 000 111");
+  answer();
+  expect(await screen.findByText(/^0712 345 678 is on record as Halima Hassan’s/)).toBeTruthy();
+});
+
+it("keeps the forms of the other parents shut while one is being saved, so that it does not close them", async () => {
+  let answer!: () => void;
+  const uncle = { ...mum, id: "uncle", name: "Yusuf Ali", isPrimary: false };
+  fakeApi({
+    ...signedIn("bursar"),
+    [GET]: ofPupil({ guardians: [mum, uncle] }),
+    "PATCH /students/amina/guardians/mum": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: {} });
+    }),
+  });
+  const { user } = show(<PupilRecord />);
+  await user.click(await screen.findByRole("button", { name: spoken("Change what Halima Hassan does") }));
+  await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Save" }));
+
+  const others = ["Change what Yusuf Ali does", "Remove Yusuf Ali", "Add a parent or guardian"].map(name => screen.getByRole("button", { name: spoken(name) }));
+  expect(others.map(button => button.matches(":disabled"))).toEqual([true, true, true]);
+  answer();
+  await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+  expect(others.map(button => button.matches(":disabled"))).toEqual([false, false, false]);
+});

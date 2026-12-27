@@ -59,6 +59,9 @@ export const parentOf = (id: string) => queryOptions({
   queryFn: () => answer(api.GET("/guardians/{id}", { params: { path: { id } } })),
 });
 
+/** The writes to who a child's parents are. Their forms wait for each other. */
+export const CHANGING_PARENTS = ["changing a child's parents"] as const;
+
 /** What to do after a change to a pupil or a parent: their names and classes are on the money pages too. */
 export function useRegisterChanged() {
   const client = useQueryClient();
