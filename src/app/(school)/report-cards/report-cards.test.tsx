@@ -229,3 +229,24 @@ it("texts the parents once, after showing what they would get", async () => {
   expect(sent[1]!.key).toBeTruthy();
   expect(sent[2]).toEqual(sent[1]);
 });
+
+it("does not pull somebody back from another page when the texts have gone", async () => {
+  window.history.replaceState(null, "", "/report-cards/text?class=4b");
+  const looked = { dryRun: true, batchId: null, recipients: 1, queued: 0, estimatedSegments: 1, estimatedCostCents: 80, sample: [], skipped: [] };
+  const sent = Promise.withResolvers<{ status: number; body: unknown }>();
+  fakeApi({
+    ...base,
+    "POST /sms/results-notice": ({ body }) => (body as { dryRun: boolean }).dryRun ? { status: 200, body: looked } : sent.promise,
+  });
+  const { user } = show(<Leavable><TextCards /></Leavable>);
+  await user.click(await screen.findByRole("button", { name: "See who would get it" }));
+  await user.click(await screen.findByRole("button", { name: "Send 1 text" }));
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  sent.resolve({ status: 200, body: { ...looked, dryRun: false, batchId: "batch-1" } });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(went.push).not.toHaveBeenCalled();
+
+  // It must not look as though nothing had been sent.
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+  expect(await screen.findByRole("button", { name: "Send it again" })).toBeTruthy();
+});
