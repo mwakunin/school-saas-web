@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { NoAnswer } from "./api/answer";
 
@@ -9,6 +9,8 @@ export const UNSETTLED = ["unsettled"] as const;
 interface Act<Body> {
   key: string;
   body: Body;
+  /** Which press of the button this was. A second one can be sent before the first is answered. */
+  press: string;
 }
 
 /**
@@ -25,36 +27,58 @@ interface Act<Body> {
  * being signed out or slowed down says nothing about the first press.
  *
  * Closing the form does not end it either. What was sent is kept under `name`
- * until it is settled, and the next form of that name opens with it.
+ * until it is settled, and the next form of that name opens with it. So two
+ * forms can each be waiting for an answer, and an answer settles only what it
+ * is about: a refusal its own press, and a success its own key.
  */
 export function useOneAct<Body extends object, Result>({ name, send, onDone }: {
   /** What this act is, and whom it is for: another form of this name is the same act. */
   name: string;
   send: (key: string, body: Body) => Promise<Result>;
-  onDone: (result: Result) => unknown;
+  /**
+   * `here` is whether the form is still open. Return false when nobody was
+   * told what became of it. It is then kept, for the next form to be told.
+   */
+  onDone: (result: Result, here: boolean) => unknown;
 }) {
   const client = useQueryClient();
   const place = [...UNSETTLED, name];
   const [kept] = useState(() => client.getQueryData<Act<Body>>(place));
   const [key] = useState(() => kept?.key ?? crypto.randomUUID());
   const [sent, setSent] = useState<Body | null>(kept?.body ?? null);
-  const settle = () => client.removeQueries({ queryKey: place, exact: true });
+  const settle = (which: Partial<Act<Body>>) => {
+    const now = client.getQueryData<Act<Body>>(place);
+    if (now && (now.key === which.key || now.press === which.press))
+      client.removeQueries({ queryKey: place, exact: true });
+  };
+
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const act = useMutation({
     mutationFn: (body: Body) => send(key, body),
     // Kept from the start, since the page can be left before the answer comes.
     onMutate: (body) => {
-      client.setQueryData<Act<Body>>(place, { key, body });
+      const press = crypto.randomUUID();
+      client.setQueryData<Act<Body>>(place, { key, body, press });
+      return press;
     },
     onSuccess: (result) => {
-      settle();
-      return onDone(result);
+      const told = onDone(result, here.current);
+      if (told !== false)
+        settle({ key });
+      return told;
     },
-    onError: (error, body) => {
+    onError: (error, body, press) => {
       if (error instanceof NoAnswer)
         setSent(body);
       else if (!sent)
-        settle();
+        settle({ press });
     },
   });
 

@@ -9,16 +9,17 @@ import { Problem } from "@/components/page-states";
 import { TextLink } from "@/components/text-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { NoAnswer } from "@/lib/api/answer";
 import { askForReset } from "@/lib/api/auth";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
-  const ask = useMutation({ mutationFn: () => askForReset(email.trim()) });
+  const ask = useMutation({ mutationFn: askForReset });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ask.isPending)
-      ask.mutate();
+      ask.mutate(email.trim());
   };
 
   return (
@@ -27,7 +28,7 @@ export default function ForgotPassword() {
         ? (
             // The API does not say whether the address has an account, so neither does this.
             <Alert variant="done" role="status">
-              {`If ${email.trim()} has an account, a link is on its way to it. It works once, for one hour. If it does not come, look in the spam folder.`}
+              {`If ${ask.variables} has an account, a link is on its way to it. It works once, for one hour. If it does not come, look in the spam folder.`}
             </Alert>
           )
         : (
@@ -41,7 +42,9 @@ export default function ForgotPassword() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
               />
-              <Problem error={ask.error} />
+              {ask.error instanceof NoAnswer
+                ? <Alert variant="problem" role="alert">There was no answer, so the link may or may not be on its way. You can press again.</Alert>
+                : <Problem error={ask.error} />}
               <Button type="submit" busy={ask.isPending && "Sending…"}>Send the link</Button>
             </form>
           )}

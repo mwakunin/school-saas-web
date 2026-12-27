@@ -14,9 +14,13 @@ export function SignOut({ onCover = false, back }: {
   back?: string;
 }) {
   const leave = useMutation({
-    mutationFn: signOut,
-     
-    onSuccess: () => window.location.assign(back ? `/sign-in?next=${encodeURIComponent(back)}` : "/sign-in"),
+    mutationFn: async () => {
+      await signOut();
+      // Loaded afresh, which a change of route would not do.
+      window.location.assign(back ? `/sign-in?next=${encodeURIComponent(back)}` : "/sign-in");
+      // Still here after this, they were asked about something unsaved and chose to stay. So the button comes back.
+      await new Promise(resolve => setTimeout(resolve, 5_000));
+    },
   });
 
   return (
@@ -24,7 +28,7 @@ export function SignOut({ onCover = false, back }: {
       <Button
         variant={onCover ? "cover" : "plain"}
         onClick={() => leave.mutate()}
-        busy={(leave.isPending || leave.isSuccess) && "Signing out…"}
+        busy={leave.isPending && "Signing out…"}
       >
         Sign out
       </Button>

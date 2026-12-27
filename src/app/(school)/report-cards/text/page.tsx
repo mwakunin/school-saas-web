@@ -51,7 +51,8 @@ function Compose({ shape, terms, term, choose }: { shape: SchoolShape; terms: Te
       params: { header: { "idempotency-key": key } },
       body: { ...request, dryRun: false },
     })),
-    onDone: sent => router.push(`/reminders/${sent.batchId}`),
+    // As for fee reminders: nobody is pulled away from another page, and coming back tells them.
+    onDone: (sent, here) => here && router.push(`/reminders/${sent.batchId}`),
   });
 
   const asked = send.sent?.request;
