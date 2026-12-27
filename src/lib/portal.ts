@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 
 import { answer, Refusal } from "./api/answer";
 import { api } from "./api/client";
@@ -35,20 +35,37 @@ export const myChildren = queryOptions({
 
 const of = (id: string) => ({ params: { path: { id } } });
 
+/**
+ * Null once the school no longer shows this person the child, so that what was
+ * on the page goes too: a refusal alone would leave it there. The list of
+ * children is asked for again.
+ */
+const whileTheirs = <T>(ask: () => Promise<T>) => async ({ client }: { client: QueryClient }): Promise<T | null> => {
+  try {
+    return await ask();
+  }
+  catch (error) {
+    if (!(error instanceof Refusal && error.status === 404))
+      throw error;
+    void client.invalidateQueries({ queryKey: myChildren.queryKey });
+    return null;
+  }
+};
+
 export const feesOf = (id: string) => queryOptions({
   queryKey: [...PORTAL, "fees", id],
-  queryFn: () => answer(api.GET("/portal/children/{id}/fees", of(id))),
+  queryFn: whileTheirs(() => answer(api.GET("/portal/children/{id}/fees", of(id)))),
 });
 
 export const marksOf = (id: string) => queryOptions({
   queryKey: [...PORTAL, "marks", id],
-  queryFn: () => answer(api.GET("/portal/children/{id}/results", of(id))),
+  queryFn: whileTheirs(() => answer(api.GET("/portal/children/{id}/results", of(id)))),
 });
 
 /** Only the report cards the school has released. */
 export const cardsOf = (id: string) => queryOptions({
   queryKey: [...PORTAL, "cards", id],
-  queryFn: async () => await answer(api.GET("/portal/children/{id}/report-cards", of(id))) as unknown as ChildCard[],
+  queryFn: whileTheirs(async () => await answer(api.GET("/portal/children/{id}/report-cards", of(id))) as unknown as ChildCard[]),
 });
 
 /** To open in a tab of its own, and keep or print. */

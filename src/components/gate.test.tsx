@@ -7,7 +7,7 @@ import { api } from "@/lib/api/client";
 import { signIn } from "@/lib/api/auth";
 import { SESSION_CHANNEL } from "@/lib/session";
 
-import { fakeApi, show } from "@/test/fake-api";
+import { comeBackLater, fakeApi, show } from "@/test/fake-api";
 import { went } from "@/test/setup";
 
 import { Gate, Role } from "./gate";
@@ -83,6 +83,23 @@ it("asks again who this is when something it shows is refused", async () => {
   window.history.replaceState(null, "", "/mpesa");
   show(<Gate><Role><Books /></Role></Gate>);
   expect(await screen.findByRole("heading", { name: "Not one of your pages" })).toBeTruthy();
+});
+
+it("lets go of a page once somebody has no role here any more", async () => {
+  let gone = false;
+  const none = { status: 404, body: { message: "Not Found" } };
+  fakeApi({
+    "GET /me": () => gone ? none : me("bursar"),
+    "GET /academic-years": () => gone ? none : { status: 200, body: [] },
+  });
+  show(<Gate><Books /></Gate>);
+  await screen.findByText("the books");
+  gone = true;
+  // Who this is was asked a moment ago, and would not be asked again by itself.
+  comeBackLater(60_000);
+  expect(await screen.findByRole("heading", { name: "You have no access here yet" })).toBeTruthy();
+  expect(screen.queryByText("the books")).toBeNull();
+  vi.useRealTimers();
 });
 
 it("does not say who is signed in when signing out gets no answer", async () => {

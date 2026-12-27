@@ -123,7 +123,7 @@ function PhoneSignIn() {
         onChange={event => setCode(event.target.value)}
       />
       <Problem error={inOurWords(enter.error ?? text.error)} />
-      <Button type="submit" className="w-full" busy={(enter.isPending || enter.isSuccess) && "Signing in…"}>Sign in</Button>
+      <Button type="submit" className="w-full" disabled={busy} busy={(enter.isPending || enter.isSuccess) && "Signing in…"}>Sign in</Button>
       <p className="flex flex-wrap gap-x-6 gap-y-3">
         <LinkButton onClick={() => text.mutate(sent.to)} disabled={busy}>{text.isPending ? "Sending…" : "Text me a new code"}</LinkButton>
         <LinkButton

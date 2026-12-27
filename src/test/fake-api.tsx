@@ -52,8 +52,8 @@ export function show(page: ReactNode) {
 }
 
 /** Somebody comes back to the page after a while, and it asks again for what it shows. */
-export function comeBackLater() {
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+export function comeBackLater(after = 10 * 60_000) {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + after });
   act(() => void window.dispatchEvent(new Event("visibilitychange")));
 }
 

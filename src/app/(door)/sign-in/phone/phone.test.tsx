@@ -78,7 +78,8 @@ it("goes by the number the code was sent to, whatever is typed meanwhile", async
   // A new code puts an end to the one before it, so nothing else is done until it has gone.
   await user.click(screen.getByRole("button", { name: "Text me a new code" }));
   await user.type(screen.getByLabelText("The code in the text"), "111111{Enter}");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Use another number" }).disabled).toBe(true);
+  for (const name of ["Sign in", "Use another number"])
+    expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
   again.resolve(ok);
   expect(await screen.findByText(/texted a new code to 0712/)).toBeTruthy();
   await user.type(screen.getByLabelText("The code in the text"), "222222{Enter}");
