@@ -46,13 +46,15 @@ export async function answer<T>(call: Promise<Answered<T>>): Promise<T> {
  * Adds something unless it is there already, so that a job of many writes can
  * stop half way and be started again.
  */
-export async function unlessThere(added: Promise<unknown>): Promise<void> {
+export async function unlessThere(added: Promise<unknown>): Promise<boolean> {
   try {
     await added;
+    return true;
   }
   catch (error) {
     if (!(error instanceof Refusal && error.status === 409))
       throw error;
+    return false;
   }
 }
 

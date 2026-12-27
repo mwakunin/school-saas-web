@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import type { Account } from "@/lib/account";
 import { fakeApi, show } from "@/test/fake-api";
+import { shape } from "@/test/school";
 
 import PupilAccount from "./page";
 
@@ -151,4 +152,36 @@ it("shows what is left when somebody else used the credit first", async () => {
   expect(screen.getByRole("alert").textContent).toBe("Only 5,000 of this payment is left");
   // What was typed stays, for them to correct.
   expect(screen.getByLabelText<HTMLInputElement>("Term 2, 2026").value).toBe("20,000");
+});
+
+it.each([
+  ["a change", "Change this bill", "POST /invoices/bill-1/lines", async (user: ReturnType<typeof show>["user"]) => {
+    await user.type(screen.getByLabelText("What it is for"), "Lunch");
+    await user.type(screen.getByLabelText("Amount in shillings"), "4000");
+    await user.click(screen.getByRole("button", { name: "Add it to the bill" }));
+  }],
+  ["a cancelled bill", "Cancel this bill", "POST /invoices/bill-1/void", async (user: ReturnType<typeof show>["user"]) => {
+    await user.type(screen.getByLabelText("Why, for the record"), "Never came");
+    await user.click(screen.getByRole("button", { name: "Cancel the bill" }));
+  }],
+] as const)("keeps the forms of the other bills shut while %s is being saved", async (_, open, write, send) => {
+  let answer!: () => void;
+  fakeApi({
+    ...shape,
+    "GET /fee-structures": { status: 200, body: [] },
+    [ACCOUNT]: { status: 200, body: account },
+    [write]: () => new Promise((resolve) => {
+      answer = () => resolve({ status: 200, body: {} });
+    }),
+  });
+  const { user } = show(<PupilAccount />);
+  await user.click((await screen.findAllByRole("button", { name: open }))[0]!);
+  await send(user);
+
+  const others = [...screen.getAllByRole("button", { name: /^(Change|Cancel) this bill$/ }), screen.getByRole("button", { name: "Reverse" })];
+  expect(others).toHaveLength(5);
+  expect(others.every(button => button.matches(":disabled"))).toBe(true);
+  answer();
+  await waitFor(() => expect(others.some(button => button.matches(":disabled"))).toBe(false));
+  expect(screen.queryByRole("button", { name: /^(Add it to|Cancel) the bill$/ })).toBeNull();
 });
