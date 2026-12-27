@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { vi } from "vitest";
@@ -49,6 +49,12 @@ export function fakeApi(answers: Answers): Call[] {
 
 export function show(page: ReactNode) {
   return { user: userEvent.setup(), ...render(<Providers>{page}</Providers>) };
+}
+
+/** Somebody comes back to the page after a while, and it asks again for what it shows. */
+export function comeBackLater() {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
 }
 
 /**

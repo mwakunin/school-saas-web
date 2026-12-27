@@ -9,16 +9,11 @@ import { PageTitle, Waiting } from "@/components/page-states";
 import { Alert } from "@/components/ui/alert";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import type { paths } from "@/lib/api/schema";
 import { ME } from "@/lib/me";
-import { SCHOOL } from "@/lib/school";
-
-type Details = paths["/school"]["get"]["responses"][200]["content"]["application/json"];
-
-const DETAILS = [...SCHOOL, "details"];
+import { SCHOOL, schoolDetails, type SchoolDetails as Details } from "@/lib/school";
 
 export default function SchoolDetails() {
-  const school = useQuery({ queryKey: DETAILS, queryFn: () => answer(api.GET("/school")) });
+  const school = useQuery(schoolDetails);
 
   return (
     <>
@@ -68,7 +63,7 @@ function Edit({ school }: { school: Details }) {
   const save = useMutation({
     mutationFn: async (body: Partial<Typed>) => Object.keys(body).length > 0 ? answer(api.PATCH("/school", { body })) : school,
     onSuccess: (now) => {
-      client.setQueryData(DETAILS, now);
+      client.setQueryData(schoolDetails.queryKey, now);
       // Anything typed while it was being saved stays.
       setTyped(old => changesTo(asTyped(now), old));
     },

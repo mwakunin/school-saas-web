@@ -6,22 +6,20 @@ import { type FormEvent, Suspense, useState } from "react";
 
 import { Field, FIELD, TextField } from "@/components/field";
 import { PageTitle, Problem, Waiting } from "@/components/page-states";
-import { Alert } from "@/components/ui/alert";
+import { Dear, Preview } from "@/components/texts/preview";
 import { Button } from "@/components/ui/button";
-import { answer, NoAnswer } from "@/lib/api/answer";
+import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import { counted } from "@/lib/counted";
 import { toFirstProblem } from "@/lib/first-problem";
-import { centsTyped, kes, shillings } from "@/lib/money";
+import { centsTyped, shillings } from "@/lib/money";
 import { useOneAct } from "@/lib/one-act";
-import { phone } from "@/lib/phone";
 import { classBalances } from "@/lib/queries";
-import { dearCharacters, type ReminderRequest, type ReminderResult, SKIPPED, USUAL_WORDS } from "@/lib/reminders";
+import { problemWith, type ReminderRequest, SKIPPED, type TextsResult, USUAL_WORDS } from "@/lib/reminders";
 
 /** What was asked for, and who would get it. */
 interface Looked {
   request: ReminderRequest;
-  result: ReminderResult;
+  result: TextsResult;
 }
 
 export default function Reminders() {
@@ -57,11 +55,7 @@ function Compose() {
 
   const leastCents = centsTyped(least);
   const leastProblem = leastCents === null ? "Type whole shillings, such as 500." : null;
-  const wordsProblem = words.trim().length < 10
-    ? "Write at least ten letters."
-    : words.length > 400 ? "Keep it under 400 letters." : null;
-
-  const dear = dearCharacters(words);
+  const wordsProblem = problemWith(words);
 
   const preview = useMutation({
     mutationFn: async (request: ReminderRequest): Promise<Looked> => ({
@@ -147,72 +141,13 @@ function Compose() {
           >
             {props => <textarea {...props} rows={4} className={FIELD} value={words} onChange={e => changing(setWords)(e.target.value)} />}
           </Field>
-          {dear.length > 0 && (
-            <Alert>
-              {`Each text costs up to three times as much with ${dear.join(" ")} in it. Type plain quotes, dashes and letters instead.`}
-            </Alert>
-          )}
+          <Dear words={words} />
           <Problem error={preview.error} />
           {!looked && <Button type="submit" busy={preview.isPending && "Checking…"}>See who would get it</Button>}
         </fieldset>
       </form>
 
-      {looked && <Preview looked={looked} send={send} />}
+      {looked && <Preview result={looked.result} reasons={SKIPPED} send={send} onSend={() => send.press(looked)} />}
     </>
   );
-}
-
-function Preview({ looked, send }: {
-  looked: Looked;
-  send: { press: (looked: Looked) => void; isPending: boolean; error: unknown; inDoubt: boolean };
-}) {
-  const { result } = looked;
-  const texts = counted(result.recipients, "text", "texts");
-
-  return (
-    <section aria-label="What would be sent" className="max-w-xl space-y-4 border-2 border-primary p-5">
-      <div role="status">
-        <h2>{result.recipients === 0 ? "Nobody would get this" : `${texts}, about ${kes(result.estimatedCostCents)}`}</h2>
-      </div>
-
-      {result.sample.map(text => (
-        <figure key={text.to + text.body} className="border-l-4 border-border pl-4">
-          <figcaption className="text-base text-muted-foreground">{`To ${phone(text.to)}`}</figcaption>
-          <p>{text.body}</p>
-        </figure>
-      ))}
-
-      <SkippedList skipped={result.skipped} />
-
-      {send.inDoubt && (
-        <Alert variant="problem" role="alert">
-          There was no answer, so these may or may not be on their way. Send it again: nobody will get it twice.
-        </Alert>
-      )}
-      {!(send.error instanceof NoAnswer) && <Problem error={send.error} />}
-
-      {result.recipients > 0 && (
-        <Button onClick={() => send.press(looked)} busy={send.isPending && "Sending…"}>
-          {send.inDoubt ? "Send it again" : `Send ${texts}`}
-        </Button>
-      )}
-    </section>
-  );
-}
-
-function SkippedList({ skipped }: { skipped: ReminderResult["skipped"] }) {
-  return SKIPPED.map(({ reason, said, fixable }) => {
-    const numbers = skipped.filter(s => s.reason === reason).map(s => s.admissionNumber);
-    if (numbers.length === 0)
-      return null;
-    const line = `${counted(numbers.length, "pupil", "pupils")} ${said}`;
-    return fixable
-      ? (
-          <details key={reason}>
-            <summary className="min-h-6 font-semibold text-owed">{line}</summary>
-            <p>{numbers.join(", ")}</p>
-          </details>
-        )
-      : <p key={reason} className="text-muted-foreground">{line}</p>;
-  });
 }

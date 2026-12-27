@@ -34,7 +34,7 @@ it("sends what was looked at, and nothing before", async () => {
   await user.selectOptions(await screen.findByLabelText("Who to remind"), "Grade 4 Blue");
   await user.click(screen.getByRole("button", { name: "See who would get it" }));
   await screen.findByText(/2 texts, about KES 1.60/);
-  expect(screen.getByText(/1 pupil have no parent|1 pupil has no parent/)).toBeTruthy();
+  expect(screen.getByText(/^1 pupil has no parent on file who gets fee reminders/)).toBeTruthy();
   const looked = calls.filter(call => call.to === SEND);
   expect(looked).toMatchObject([{ key: null, body: { dryRun: true, streamId: "blue" } }]);
 
