@@ -14065,6 +14065,7 @@ export interface paths {
                             balanceCents: number;
                             billedCents: number;
                             paidCents: number;
+                            payToPaybill: string | null;
                             payToAccount: string;
                             invoices: {
                                 /** Format: uuid */

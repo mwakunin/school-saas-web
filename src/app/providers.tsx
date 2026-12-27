@@ -9,9 +9,12 @@ import { UNSETTLED } from "@/lib/one-act";
 import { whenAnotherTabChangesIt } from "@/lib/session";
 
 function createQueryClient(): QueryClient {
-  /** Their session has ended, or their role has changed: ask again who this is, and the gate does the rest. */
+  /**
+   * Their session has ended, or their role has changed: ask again who this is, and the gate does the rest.
+   * A 404 may only be a pupil who is not there, but it is also all that somebody with no role left is told.
+   */
   const checkSession = (error: Error) => {
-    if (error instanceof Refusal && (error.status === 401 || error.status === 403))
+    if (error instanceof Refusal && [401, 403, 404].includes(error.status))
       void client.invalidateQueries({ queryKey: ME });
   };
 

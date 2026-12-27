@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { NotTheirs } from "@/components/not-theirs";
 import { PageTabs } from "@/components/page-tabs";
 import { PageTitle, Stale, Waiting } from "@/components/page-states";
 import { TextLink } from "@/components/text-link";
@@ -22,12 +23,7 @@ export default function OneChild({ children: page }: { children: ReactNode }) {
         <PageTitle>My children</PageTitle>
         {children.data === undefined
           ? <Waiting query={children} />
-          : (
-              <p>
-                {"This is not one of your children. "}
-                <TextLink href="/children">See your children</TextLink>
-              </p>
-            )}
+          : <NotTheirs />}
       </>
     );
   }

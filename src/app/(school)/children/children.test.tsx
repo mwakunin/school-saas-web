@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { fakeApi, show, spoken } from "@/test/fake-api";
+import { comeBackLater, fakeApi, show, spoken } from "@/test/fake-api";
 import { signedIn } from "@/test/school";
 import { params, went } from "@/test/setup";
 
@@ -20,6 +20,7 @@ const fees = {
   balanceCents: 450000,
   billedCents: 950000,
   paidCents: 500000,
+  payToPaybill: "600123" as string | null,
   payToAccount: "2024/007",
   invoices: [
     { id: "b2", termId: "t2", termNumber: 2, year: 2026, totalCents: 950000, lines: [{ description: "Tuition", amountCents: 1000000 }, { description: "Bursary", amountCents: -50000 }], issuedOn: "2026-04-27", dueOn: "2026-05-15", voidedAt: null },
@@ -57,12 +58,15 @@ const base = {
     { termId: "t1", termNumber: 1, year: 2026, learningAreas: [mark("Mathematics", 61)] },
   ]),
   "GET /portal/children/amina/report-cards": ok([released]),
-  "GET /school": ok({ id: "s", mpesaShortcode: "600123", showsPositions: true }),
 };
 
 beforeEach(() => {
   params.id = "amina";
   window.history.replaceState(null, "", "/children/amina");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it("lists a family's children with what each owes", async () => {
@@ -117,7 +121,7 @@ it("says what is owed, where to send it, and what it is for", async () => {
 });
 
 it("sends a family to the office where the school has no paybill yet", async () => {
-  fakeApi({ ...base, "GET /school": ok({ id: "s", mpesaShortcode: null }) });
+  fakeApi({ ...base, "GET /portal/children/amina/fees": ok({ ...fees, payToPaybill: null }) });
   show(<Fees />);
   expect(await screen.findByText("Ask the school office how to pay.")).toBeTruthy();
 });
@@ -143,4 +147,26 @@ it("shows nothing of a child who is not theirs", async () => {
   show(<OneChild>the fees</OneChild>);
   expect(await screen.findByText(/not one of your children/)).toBeTruthy();
   expect(screen.queryByText("the fees")).toBeNull();
+});
+
+it.each([
+  ["fees", <Fees key="fees" />, "Balance"],
+  ["results", <Results key="results" />, "Term 2, 2026"],
+])("takes a child's %s off the page once the school has taken the child off their account", async (page, shown, heading) => {
+  let theirs = true;
+  const whileTheirs = (body: unknown) => () => theirs ? ok(body) : { status: 404, body: { message: "Not Found" } };
+  fakeApi({
+    ...base,
+    // The list still has her when the page is refused, and cannot be asked for again just then.
+    "GET /portal/children": () => theirs ? ok([AMINA, YUSUF]) : { status: 429, body: { message: "Too many requests" } },
+    "GET /portal/children/amina/fees": whileTheirs(fees),
+    "GET /portal/children/amina/results": whileTheirs([{ termId: "t2", termNumber: 2, year: 2026, learningAreas: [mark("Mathematics", 71.5)] }]),
+    "GET /portal/children/amina/report-cards": whileTheirs([]),
+  });
+  show(<OneChild>{shown}</OneChild>);
+  await screen.findByRole("heading", { name: heading });
+  theirs = false;
+  comeBackLater();
+  expect(await screen.findByText(/not one of your children/), page).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
 });

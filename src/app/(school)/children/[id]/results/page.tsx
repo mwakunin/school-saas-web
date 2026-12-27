@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 
+import { NotTheirs } from "@/components/not-theirs";
 import { Stale, Waiting } from "@/components/page-states";
 import { Card, SubjectTable } from "@/components/report-card/card";
 import { PlainLink } from "@/components/text-link";
@@ -32,6 +33,8 @@ export default function Results() {
   const { id } = useParams<{ id: string }>();
   const marks = useQuery(marksOf(id));
   const cards = useQuery(cardsOf(id));
+  if (marks.data === null || cards.data === null)
+    return <NotTheirs />;
   if (!marks.data || !cards.data)
     return <Waiting query={marks.data ? cards : marks} />;
 

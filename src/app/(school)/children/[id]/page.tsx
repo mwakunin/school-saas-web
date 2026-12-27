@@ -5,22 +5,24 @@ import { useParams } from "next/navigation";
 
 import { Balance } from "@/components/balance";
 import { Stale, Waiting } from "@/components/page-states";
+import { NotTheirs } from "@/components/not-theirs";
 import { PlainLink } from "@/components/text-link";
 import { RowName, Table, TableHead, Td, Th } from "@/components/ui/table";
 import { howPaid, termName } from "@/lib/account";
 import { onDay } from "@/lib/dates";
 import { kes, shillings } from "@/lib/money";
 import { type ChildFees, feesOf, receiptFile } from "@/lib/portal";
-import { schoolDetails } from "@/lib/school";
 import { cn } from "@/lib/utils";
 
 export default function Fees() {
   const { id } = useParams<{ id: string }>();
   const fees = useQuery(feesOf(id));
-  if (!fees.data)
+  if (fees.data === undefined)
     return <Waiting query={fees} />;
+  if (!fees.data)
+    return <NotTheirs />;
 
-  const { balanceCents, payToAccount, invoices, payments } = fees.data;
+  const { balanceCents, payToPaybill, payToAccount, invoices, payments } = fees.data;
   return (
     <>
       <Stale query={fees} />
@@ -28,22 +30,18 @@ export default function Fees() {
         <h2>Balance</h2>
         <p className="text-2xl"><Balance cents={balanceCents} /></p>
       </section>
-      <HowToPay account={payToAccount} />
+      <HowToPay paybill={payToPaybill} account={payToAccount} />
       <Bills invoices={invoices} />
       <Payments childId={id} payments={payments} />
     </>
   );
 }
 
-function HowToPay({ account }: { account: string }) {
-  const school = useQuery(schoolDetails);
-  const paybill = school.data?.mpesaShortcode;
+function HowToPay({ paybill, account }: { paybill: string | null; account: string }) {
   return (
     <section className="space-y-2">
       <h2>How to pay</h2>
-      {!school.data && <Waiting query={school} />}
-      <Stale query={school} />
-      {school.data && !paybill && <p>Ask the school office how to pay.</p>}
+      {!paybill && <p>Ask the school office how to pay.</p>}
       {paybill && (
         <>
           <p>In M-Pesa, choose Lipa na M-Pesa, then Pay Bill, and type:</p>
