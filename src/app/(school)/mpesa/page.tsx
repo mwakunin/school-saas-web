@@ -160,7 +160,7 @@ function Transactions({ view }: { view: View }) {
       <Problem error={tryAll.error} />
       <Stale query={list} />
 
-      {!data
+      {!data || (list.isPlaceholderData && data.transactions.length === 0)
         ? <Waiting query={list} />
         : data.transactions.length === 0
           ? <p>{q ? `None of these matches “${q}”.` : EMPTY[view.show]}</p>

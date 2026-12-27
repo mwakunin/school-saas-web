@@ -34,6 +34,23 @@ it("finds somebody by a number as easily as by a name", async () => {
   await waitFor(() => expect(calls.at(-1)?.query).toEqual({ q: "halima" }));
 });
 
+it("does not say nobody matches while it is still looking", async () => {
+  let answer!: () => void;
+  fakeApi({
+    "GET /guardians": ({ query }) => query.q === "halima"
+      ? new Promise((resolve) => {
+          answer = () => resolve({ status: 200, body: [mum] });
+        })
+      : { status: 200, body: [] },
+  });
+  const { user } = show(<ParentsList />);
+  await screen.findByText("Nobody yet.");
+  await user.type(screen.getByLabelText("Find"), "halima{Enter}");
+  expect((await screen.findByRole("status")).textContent).toBe("Loading…");
+  answer();
+  expect(await screen.findByRole("link", { name: "Halima Hassan" })).toBeTruthy();
+});
+
 it("empties the search box when the link in the header lets go of the search", async () => {
   window.history.replaceState(null, "", "/parents?who=halima");
   const calls = fakeApi({ "GET /guardians": { status: 200, body: [mum] } });

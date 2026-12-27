@@ -59,10 +59,12 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
     mutationFn: () => oneByOne(
       rows.filter(({ card }) => changesTo(card, typed, common)),
       ({ card }) => answer(api.PATCH("/report-cards/{id}", { params: { path: { id: card.id } }, body: changesTo(card, typed, common)! })),
-      setCount,
+      (count, refused) => {
+        setCount(count);
+        setRefused(refused);
+      },
     ),
-    onSuccess: async (left) => {
-      setRefused(left);
+    onSuccess: async () => {
       await refresh();
       const now = client.getQueryData(cardsIn(term.id, { streamId: of.id }).queryKey);
       // What reached the school is let go of. Anything typed since then stays.
@@ -91,16 +93,21 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
     }
   };
 
+  const refusals = (
+    <Refusals
+      of={refused}
+      undone={["report card is not done", "report cards are not done"]}
+      nameOf={({ pupil }) => fullName(pupil)}
+      hrefOf={({ pupil }) => `/pupils/${pupil.studentId}/results`}
+    />
+  );
+
   if (releasing && waiting === 0) {
     return (
-      <Release
-        rows={rows}
-        onDone={(left) => {
-          setRefused(left);
-          setReleasing(false);
-        }}
-        onCancel={() => setReleasing(false)}
-      />
+      <>
+        {refusals}
+        <Release rows={rows} onRefused={setRefused} onClose={() => setReleasing(false)} />
+      </>
     );
   }
 
@@ -180,12 +187,7 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
         </ul>
       </div>
 
-      <Refusals
-        of={refused}
-        undone={["report card is not done", "report cards are not done"]}
-        nameOf={({ pupil }) => fullName(pupil)}
-        hrefOf={({ pupil }) => `/pupils/${pupil.studentId}/results`}
-      />
+      {refusals}
       {(waiting > 0 || head || save.isSuccess) && (
         <div className="sticky bottom-0 z-2 -mx-1 space-y-3 border-t-2 border-border bg-background px-1 py-3">
           <SaveProblem error={save.error} unsure="What you typed is kept on this computer, and saving it again does no harm." />
@@ -207,7 +209,17 @@ export function Remarks({ term, of, rows, head }: { term: Term; of: SchoolClass;
                     {`Save ${counted(waiting, "report card", "report cards")}`}
                   </Button>
                 )
-              : head && <Button variant="plain" onClick={() => setReleasing(true)}>Let the parents see them</Button>}
+              : head && (
+                <Button
+                  variant="plain"
+                  onClick={() => {
+                    setRefused([]);
+                    setReleasing(true);
+                  }}
+                >
+                  Let the parents see them
+                </Button>
+              )}
             <p role="status">
               {waiting > 0 && wrong > 0 ? "Something needs putting right first." : waiting === 0 && save.isSuccess ? "Saved." : ""}
             </p>

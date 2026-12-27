@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
-import { parentsMatching, type Pupil, useRegisterChanged } from "@/lib/register";
+import { CHANGING_PARENTS, parentsMatching, type Pupil, useRegisterChanged } from "@/lib/register";
 
 import { ContactFields, contactToSend, NOBODY_YET, NOT_A_MOBILE, useContact } from "../parent/contact-fields";
 import { FormCard } from "../form-card";
@@ -41,6 +41,7 @@ export function AddParent({ pupil, onDone }: { pupil: Pupil; onDone: () => void 
     },
   });
   const add = useMutation({
+    mutationKey: CHANGING_PARENTS,
     mutationFn: () => answer(api.POST("/students/{id}/guardians", {
       params: { path: { id: pupil.id } },
       body: {
@@ -73,6 +74,8 @@ export function AddParent({ pupil, onDone }: { pupil: Pupil; onDone: () => void 
             type="tel"
             inputMode="tel"
             autoComplete="off"
+            // The answer is about the number that was sent, so that is the one it has to stay.
+            readOnly={look.isPending}
             hint="It gets the texts from school, and lets them open the parents’ pages"
             value={contact.typed.phone}
             onChange={(e) => {

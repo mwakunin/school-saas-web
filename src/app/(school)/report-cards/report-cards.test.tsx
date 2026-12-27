@@ -206,6 +206,41 @@ it("has the head write last, and give the parents the cards they ticked", async 
   expect(screen.getByRole("link", { name: "Tell the parents by text" }).getAttribute("href")).toBe("/report-cards/text?term=t1&class=4b");
 });
 
+it("says who was refused although the connection was lost after them", async () => {
+  const cards = [card("a"), card("b")];
+  const refused = { status: 409, body: { message: "The class has changed" } };
+  let made: ReportCard[] = [];
+  fakeApi({
+    ...base,
+    "GET /report-cards": () => list(made),
+    "POST /report-cards/finalise": ({ body }) => (body as { enrollmentId: string }).enrollmentId === "e-a" ? refused : "nothing",
+    [PATCH("a")]: refused,
+    [PATCH("b")]: "nothing",
+    "POST /report-cards/card-a/release": { status: 404, body: { message: "The card is not there" } },
+    "POST /report-cards/card-b/release": "nothing",
+  });
+  const making = show(<ReportCards />);
+  await making.user.click(await screen.findByRole("button", { name: "Make 2 report cards" }));
+  await making.user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
+  expect(await screen.findByText(/Some may be made/)).toBeTruthy();
+  expect(screen.getByText(/The class has changed/)).toBeTruthy();
+  making.unmount();
+
+  made = cards;
+  const { user } = show(<ReportCards />);
+  await user.click(await screen.findByRole("button", { name: "Let the parents see them" }));
+  await user.click(screen.getByRole("button", { name: "Give the parents 2 report cards" }));
+  expect(await screen.findByText(/Some may be with the parents/)).toBeTruthy();
+  expect(screen.getByText(/The card is not there/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Go back" }));
+
+  await user.type(screen.getByLabelText("Head’s comment, Amina Hassan"), "Well done");
+  await user.type(screen.getByLabelText("Head’s comment, Brian Otieno"), "Well done");
+  await user.click(screen.getByRole("button", { name: "Save 2 report cards" }));
+  expect(await screen.findByText(/What you typed is kept on this computer, and/)).toBeTruthy();
+  expect(screen.getByText(/The class has changed/)).toBeTruthy();
+});
+
 it("texts the parents once, after showing what they would get", async () => {
   window.history.replaceState(null, "", "/report-cards/text?class=4b");
   const SEND = "POST /sms/results-notice";
