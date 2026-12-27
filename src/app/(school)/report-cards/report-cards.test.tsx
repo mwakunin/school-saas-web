@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { changesTo, daysOpen, daysProblem, openFor, openProblem, type ReportCard, stillTyped } from "@/lib/report-cards";
 import { fakeApi, Leavable, show, spoken } from "@/test/fake-api";
-import { schoolAnswers, signedIn, stream } from "@/test/school";
+import { schoolAnswers, signedIn, stream, term } from "@/test/school";
 import { went } from "@/test/setup";
 
 import ReportCards from "./page";
@@ -202,6 +202,28 @@ it("tells the class teacher that the head has to make it again", async () => {
   expect(screen.queryByRole("button", { name: /again/ })).toBeNull();
   // They can go on writing meanwhile.
   expect(box("Class teacher’s comment, Amina Hassan")).toBeTruthy();
+});
+
+it("makes and gives out nothing while results are missing", async () => {
+  let resultsClearedAt: string | null = "2026-03-22T08:00:00Z";
+  fakeApi({
+    ...base,
+    "GET /terms": () => list([term(1, { resultsClearedAt }), term(2)]),
+    "GET /report-cards": list([card("a"), card("b", { isOutdated: true })]),
+  });
+  const { user } = show(<Leavable><ReportCards /></Leavable>);
+  expect(await screen.findByText(/some results of Term 1, 2026 are missing\. Work them out again under/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Make/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
+  // Writing on them goes on.
+  expect(box("Head’s comment, Amina Hassan")).toBeTruthy();
+
+  resultsClearedAt = null;
+  await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+  await user.click(screen.getByRole("button", { name: "Come back" }));
+  expect(await screen.findByRole("button", { name: "Make 1 report card again" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Let the parents see them" })).toBeTruthy();
+  expect(screen.queryByText(/are missing/)).toBeNull();
 });
 
 it("asks again for the cards on coming back from working out the results", async () => {

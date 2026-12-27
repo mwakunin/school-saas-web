@@ -1911,6 +1911,8 @@ export interface paths {
                             startsOn: string;
                             endsOn: string;
                             isCurrent: boolean;
+                            /** Format: date-time */
+                            resultsClearedAt: string | null;
                         }[];
                     };
                 };
@@ -1995,6 +1997,8 @@ export interface paths {
                             startsOn: string;
                             endsOn: string;
                             isCurrent: boolean;
+                            /** Format: date-time */
+                            resultsClearedAt: string | null;
                         };
                     };
                 };
@@ -2161,6 +2165,8 @@ export interface paths {
                             startsOn: string;
                             endsOn: string;
                             isCurrent: boolean;
+                            /** Format: date-time */
+                            resultsClearedAt: string | null;
                         };
                     };
                 };

@@ -13,7 +13,7 @@ import { Alert } from "@/components/ui/alert";
 import { counted } from "@/lib/counted";
 import { rollOf } from "@/lib/marks";
 import { useIsHead, useMe } from "@/lib/me";
-import { cardsIn, classFile } from "@/lib/report-cards";
+import { cardsIn, classFile, resultsMissing } from "@/lib/report-cards";
 import { classesIn, ownClass, type SchoolClass, type SchoolShape, type Term } from "@/lib/school";
 import { useKept } from "@/lib/use-kept";
 
@@ -55,9 +55,10 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
   const head = useIsHead();
   const roll = useQuery(rollOf(of.id, term.id));
   const cards = useQuery(cardsIn(term.id, { streamId: of.id }));
+  const missing = useQuery({ ...resultsMissing(term), enabled: head });
 
-  if (!roll.data || !cards.data)
-    return <Waiting query={roll.data ? cards : roll} />;
+  if (!roll.data || !cards.data || (head && missing.data === undefined))
+    return <Waiting query={!roll.data ? roll : !cards.data ? cards : missing} />;
   if (roll.data.length === 0)
     return <p role="status">{`Nobody was in ${of.name} in ${term.name}.`}</p>;
 
@@ -70,10 +71,11 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
   const waiting = rows.filter(({ card }) => !card.releasedAt);
   const released = rows.filter(({ card }) => card.releasedAt);
   const outdated = waiting.filter(({ card }) => card.isOutdated);
+  const held = head && missing.data === true && without.length + waiting.length > 0;
 
   return (
     <>
-      <Stale query={[cards, roll]} />
+      <Stale query={head ? [cards, roll, missing] : [cards, roll]} />
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p role="status">
           {rows.length === 0
@@ -84,18 +86,25 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
         {waiting.length > 0 && <p className="text-muted-foreground">Until the parents have it, a card prints with NOT RELEASED across it.</p>}
       </div>
 
-      {outdated.length > 0 && (
+      {held && (
+        <Alert variant="problem">
+          {`Marking was opened again, so some results of ${term.name} are missing. Work them out again under `}
+          <TextLink href={`/results?term=${term.id}&class=${of.id}`}>Results</TextLink>
+          {" before you make report cards or let the parents see them."}
+        </Alert>
+      )}
+      {!held && outdated.length > 0 && (
         <Alert variant="problem">
           {`Something on ${counted(outdated.length, "report card", "report cards")} has changed since ${outdated.length === 1 ? "it was" : "they were"} made, such as a mark, a position or a name. `}
           {`${outdated.length === 1 ? "It has" : "They have"} to be made again before the parents can have ${outdated.length === 1 ? "it" : "them"}${head ? "" : ", which the head does"}.`}
         </Alert>
       )}
-      {without.length + outdated.length > 0 && (head
+      {!held && without.length + outdated.length > 0 && (head
         ? <MakeCards term={term} of={of} without={without} outdated={outdated} />
         : rows.length === 0 && <p>The head makes them, once the results are worked out.</p>)}
 
       {waiting.length > 0 && (head || of.classTeacherId === me?.userId
-        ? <Remarks term={term} of={of} rows={waiting} head={head} />
+        ? <Remarks term={term} of={of} rows={waiting} head={head} held={held} />
         : <CardList title="Not with the parents yet" of={of} rows={waiting} />)}
       {released.length > 0 && (
         <CardList title="With the parents" of={of} rows={released}>
