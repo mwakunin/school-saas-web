@@ -19,7 +19,7 @@ export function OpenYear({ year, terms: last, classes, staff, onDone, onCancel }
   terms: Term[];
   classes: SchoolClass[];
   staff: Member[];
-  onDone: (yearId: string) => void;
+  onDone: (opened: { id: string; kept: string[] }) => void;
   onCancel: () => void;
 }) {
   const client = useQueryClient();
@@ -43,9 +43,9 @@ export function OpenYear({ year, terms: last, classes, staff, onDone, onCancel }
         classes: copying ? classes.map(one => ({ ...one, classTeacherId: one.classTeacherId && here.has(one.classTeacherId) ? one.classTeacherId : null })) : [],
       });
     },
-    onSuccess: async (id) => {
+    onSuccess: async (opened) => {
       await client.invalidateQueries({ queryKey: SCHOOL });
-      onDone(id);
+      onDone(opened);
     },
     onError: () => client.invalidateQueries({ queryKey: SCHOOL }),
   });

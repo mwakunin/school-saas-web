@@ -76,3 +76,46 @@ it("invites somebody, and says where each invitation has got to", async () => {
   await user.click(screen.getByRole("button", { name: spoken("Send again to Late") }));
   expect((await screen.findByRole("status")).textContent).toBe("The invitation to Late is on its way again.");
 });
+
+it("lets nobody else be switched off until the answer about the first is there", async () => {
+  let answer!: () => void;
+  fakeApi({
+    "GET /memberships": { status: 200, body: [member("head", "Margaret Kimani", "admin"), member("t", "Faith Rotich", "teacher"), member("old", "Peter Owino", "bursar", false)] },
+    "GET /invitations": none,
+    "PATCH /memberships/head": () => new Promise((resolve) => {
+      answer = () => resolve({ status: 409, body: { message: "This is the last administrator" } });
+    }),
+    "PATCH /memberships/old": { status: 409, body: { message: "They have another role now" } },
+  });
+  const { user } = show(<Staff />);
+  await user.click(await screen.findByRole("button", { name: spoken("Switch off Margaret Kimani, head") }));
+  await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Switch off" }));
+  await user.click(screen.getByRole("button", { name: spoken("Switch off Faith Rotich, teacher") }));
+  answer();
+  expect((await screen.findByRole("alert")).textContent).toBe("This is the last administrator");
+
+  // What is said about somebody is not said under the name of another.
+  await user.click(screen.getByRole("button", { name: spoken("Give back Peter Owino’s access as bursar") }));
+  expect((await screen.findByRole("alert")).textContent).toBe("They have another role now");
+  expect(screen.queryByRole("form")).toBeNull();
+});
+
+it("says what became of the last thing done to an invitation, and when the list is out of date", async () => {
+  let down = false;
+  fakeApi({
+    "GET /memberships": none,
+    "GET /invitations": () => down ? { status: 500, body: {} } : { status: 200, body: [invitation({})] },
+    "POST /invitations/i1/resend": { status: 409, body: { message: "Sent a moment ago" } },
+    "POST /invitations/i1/revoke": () => {
+      down = true;
+      return { status: 409, body: { message: "They have accepted it" } };
+    },
+  });
+  const { user } = show(<Staff />);
+  await user.click(await screen.findByRole("button", { name: spoken("Send again to Mary Odhiambo") }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Sent a moment ago");
+  await user.click(screen.getByRole("button", { name: spoken("Withdraw the invitation to Mary Odhiambo") }));
+  expect(await screen.findByText("They have accepted it")).toBeTruthy();
+  expect(screen.queryByText("Sent a moment ago")).toBeNull();
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
+});

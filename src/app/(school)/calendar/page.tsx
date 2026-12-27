@@ -8,8 +8,9 @@ import { OpenYear } from "@/components/calendar/open-year";
 import { Terms } from "@/components/calendar/terms";
 import { Choice } from "@/components/field";
 import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { schoolShape } from "@/lib/school";
+import { type SchoolClass, schoolShape, type Term } from "@/lib/school";
 import { members } from "@/lib/staff";
 import { useKept } from "@/lib/use-kept";
 
@@ -17,7 +18,9 @@ export default function Calendar() {
   const shape = useQuery(schoolShape);
   const staff = useQuery(members);
   const [chosen, choose] = useKept("year");
-  const [opening, setOpening] = useState(false);
+  /** The year being set up, and the one it is copied from. Held as they were: half way, the new one is the newest of `shape`. */
+  const [opening, setOpening] = useState<{ year: number; terms: Term[]; classes: SchoolClass[] } | null>(null);
+  const [opened, setOpened] = useState<{ id: string; kept: string[] } | null>(null);
 
   if (!shape.data || !staff.data) {
     return (
@@ -43,21 +46,40 @@ export default function Calendar() {
             {years.map(one => <option key={one.id} value={one.id}>{one.isCurrent ? `${one.year} (now)` : one.year}</option>)}
           </Choice>
         )}
-        {!opening && <Button variant="plain" onClick={() => setOpening(true)}>{`Set up ${next}`}</Button>}
+        {!opening && (
+          <Button
+            variant="plain"
+            onClick={() => {
+              setOpened(null);
+              setOpening({
+                year: next,
+                terms: terms.filter(term => term.academicYearId === years[0]?.id),
+                classes: classes.filter(one => one.academicYearId === years[0]?.id),
+              });
+            }}
+          >
+            {`Set up ${next}`}
+          </Button>
+        )}
       </div>
 
       {opening && (
         <OpenYear
-          year={next}
-          terms={terms.filter(term => term.academicYearId === years[0]?.id)}
-          classes={classes.filter(one => one.academicYearId === years[0]?.id)}
+          {...opening}
           staff={staff.data}
-          onDone={(id) => {
-            setOpening(false);
-            choose(id);
+          onDone={(done) => {
+            setOpening(null);
+            setOpened(done);
+            choose(done.id);
           }}
-          onCancel={() => setOpening(false)}
+          onCancel={() => setOpening(null)}
         />
+      )}
+
+      {opened && opened.kept.length > 0 && opened.id === year?.id && (
+        <Alert role="status">
+          {`These were in ${year.year} already, with other days or another class teacher, and stay as they were: ${opened.kept.join(", ")}. Look at them below.`}
+        </Alert>
       )}
 
       {year && (
