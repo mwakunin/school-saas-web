@@ -1,8 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 
-import { ButtonLink, FIGURE, PageTitle, Stale, TD, TextLink, TH, Waiting } from "@/components/ui";
+import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Button } from "@/components/ui/button";
+import { RowName, Table, TableHead, Td, Th, Tr } from "@/components/ui/table";
 import { counted } from "@/lib/counted";
 import { kes, shillings } from "@/lib/money";
 import { classBalances, queueSize } from "@/lib/queries";
@@ -32,7 +36,7 @@ export default function Balances() {
             : `${counted(totalOwingCount, "pupil owes", "pupils owe")} ${kes(totalOutstandingCents)}`}
         </PageTitle>
         {year && (
-          <p className="max-w-prose text-soft">
+          <p className="max-w-prose text-muted-foreground">
             {`Everything billed so far less everything paid, for the ${year} classes. A family that has paid ahead does not make another family's debt smaller.`}
           </p>
         )}
@@ -44,7 +48,7 @@ export default function Balances() {
             <strong>{counted(queue.data!.unmatchedCount, "M-Pesa payment", "M-Pesa payments")}</strong>
             {`, ${kes(queue.data!.unmatchedCents)} in all, ${queue.data!.unmatchedCount === 1 ? "is" : "are"} not on any pupil's account yet.`}
           </p>
-          <ButtonLink href="/mpesa">Match them</ButtonLink>
+          <Button asChild><Link href="/mpesa">Match them</Link></Button>
         </div>
       )}
 
@@ -57,39 +61,36 @@ export default function Balances() {
             </p>
           )
         : (
-            <table className="w-full border-collapse">
-              <caption className="sr-only">What each class owes, in shillings</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className={TH}>Class</th>
-                  <th scope="col" className={`${TH} ${FIGURE} hidden sm:table-cell`}>Pupils</th>
-                  <th scope="col" className={`${TH} ${FIGURE} hidden md:table-cell`}>Billed</th>
-                  <th scope="col" className={`${TH} ${FIGURE} hidden md:table-cell`}>Paid</th>
-                  <th scope="col" className={`${TH} ${FIGURE} hidden md:table-cell`}>Paid ahead</th>
-                  <th scope="col" className={`${TH} ${FIGURE}`}>Owed (KES)</th>
-                  <th scope="col" className={`${TH} text-right`}>Pupils who owe</th>
-                </tr>
-              </thead>
+            <Table caption="What each class owes, in shillings">
+              <TableHead>
+                <Th>Class</Th>
+                <Th figure from="sm">Pupils</Th>
+                <Th figure from="md">Billed</Th>
+                <Th figure from="md">Paid</Th>
+                <Th figure from="md">Paid ahead</Th>
+                <Th figure>Owed (KES)</Th>
+                <Th figure>Pupils who owe</Th>
+              </TableHead>
               <tbody>
                 {classes.map(row => (
-                  <tr key={row.streamId} className="hover:bg-wash">
-                    <th scope="row" className={`${TD} text-left font-normal`}>
+                  <Tr key={row.streamId}>
+                    <RowName>
                       <TextLink href={`/classes/${row.streamId}`} className="inline-flex min-h-6 items-center">
                         {`${row.gradeLevelName} ${row.streamName}`}
                       </TextLink>
-                    </th>
-                    <td className={`${TD} ${FIGURE} hidden sm:table-cell`}>{row.studentCount}</td>
-                    <td className={`${TD} ${FIGURE} hidden md:table-cell`}>{shillings(row.billedCents)}</td>
-                    <td className={`${TD} ${FIGURE} hidden md:table-cell`}>{shillings(row.paidCents)}</td>
-                    <td className={`${TD} ${FIGURE} hidden md:table-cell`}>{shillings(row.outstandingCents - row.netCents)}</td>
-                    <td className={`${TD} ${FIGURE} ${row.outstandingCents > 0 ? "font-semibold text-owed" : "text-soft"}`}>
+                    </RowName>
+                    <Td figure from="sm">{row.studentCount}</Td>
+                    <Td figure from="md">{shillings(row.billedCents)}</Td>
+                    <Td figure from="md">{shillings(row.paidCents)}</Td>
+                    <Td figure from="md">{shillings(row.outstandingCents - row.netCents)}</Td>
+                    <Td figure className={row.outstandingCents > 0 ? "font-semibold text-owed" : "text-muted-foreground"}>
                       {shillings(row.outstandingCents)}
-                    </td>
-                    <td className={`${TD} ${FIGURE}`}>{row.owingCount}</td>
-                  </tr>
+                    </Td>
+                    <Td figure>{row.owingCount}</Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
     </>
   );

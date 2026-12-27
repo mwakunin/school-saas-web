@@ -39,3 +39,8 @@ export function today(now = new Date()): string {
 export function receivedOn(date: string, now = new Date()): string {
   return date === today(now) ? now.toISOString() : new Date(`${date}T12:00:00+03:00`).toISOString();
 }
+
+/** The day after one, as a date field wants it. */
+export function dayAfter(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+}

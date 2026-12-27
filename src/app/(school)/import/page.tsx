@@ -3,7 +3,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useState } from "react";
 
-import { Button, Field, FIELD, Notice, PageTitle, Problem, TD, TextLink, TH } from "@/components/ui";
+import { Field, FIELD } from "@/components/field";
+import { PageTitle, Problem } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Table, TableHead, Td, Th } from "@/components/ui/table";
 import { answer, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
@@ -64,10 +69,10 @@ export default function AddPupils() {
           five are needed; the rest can be left out or left blank.
         </p>
         <ul className="flex flex-wrap gap-2">
-          {NEEDED.map(column => <li key={column} className="bg-wash px-2 py-0.5">{column}</li>)}
+          {NEEDED.map(column => <li key={column} className="bg-muted px-2 py-0.5">{column}</li>)}
         </ul>
         <p>
-          <a href={SAMPLE} download="pupils.csv" className="font-semibold text-carbon underline underline-offset-2">Download an empty sheet with every column</a>
+          <a href={SAMPLE} download="pupils.csv" className="font-semibold text-primary underline underline-offset-2">Download an empty sheet with every column</a>
         </p>
         <Field label="Your sheet" hint="A CSV file. Nothing is saved until you have seen what is in it.">
           {props => <input {...props} type="file" accept=".csv,text/csv" onChange={choose} disabled={check.isPending || load.isPending} className={FIELD} />}
@@ -77,14 +82,14 @@ export default function AddPupils() {
       {check.isPending && <p role="status">{`Checking ${file?.name}…`}</p>}
       {mayBeLoaded
         ? (
-            <Notice tone="problem" role="alert">
+            <Alert variant="problem" role="alert">
               There was no answer, so the pupils may or may not be loaded. Checking the sheet again tells you which: if it
               says they are already on the register, the sheet was loaded, and there is nothing to correct.
-            </Notice>
+            </Alert>
           )
         : <Problem error={load.error} />}
       <Problem error={check.error} />
-      {check.error && file && <Button look="plain" onClick={() => check.mutate(file.csv)}>Check it again</Button>}
+      {check.error && file && <Button variant="plain" onClick={() => check.mutate(file.csv)}>Check it again</Button>}
 
       {found && file && (
         <section aria-label="What is in the sheet" className="space-y-5">
@@ -144,25 +149,22 @@ function Rows({ rows, caption }: { rows: Row[]; caption: string }) {
   const shown = rows.slice(0, 100);
   return (
     <>
-      <table className="w-full max-w-4xl border-collapse">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className={TH}>Row</th>
-            <th scope="col" className={TH}>Column</th>
-            <th scope="col" className={TH}>What was found</th>
-          </tr>
-        </thead>
+      <Table caption={caption} className="max-w-4xl">
+        <TableHead>
+          <Th>Row</Th>
+          <Th>Column</Th>
+          <Th>What was found</Th>
+        </TableHead>
         <tbody>
           {shown.map((row, index) => (
             <tr key={index}>
-              <td className={TD}>{row.row}</td>
-              <td className={TD}>{row.column}</td>
-              <td className={TD}>{row.message}</td>
+              <Td>{row.row}</Td>
+              <Td>{row.column}</Td>
+              <Td>{row.message}</Td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {rows.length > shown.length && <p>{`And ${rows.length - shown.length} more.`}</p>}
     </>
   );

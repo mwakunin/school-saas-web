@@ -3,7 +3,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 
-import { Button, PageTitle, Stale, TD, TextLink, TH, Waiting } from "@/components/ui";
+import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Button } from "@/components/ui/button";
+import { RowName, Table, TableHead, Td, Th } from "@/components/ui/table";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
@@ -63,36 +66,33 @@ export default function Batch() {
       </ul>
 
       {messages.length > 0 && (
-        <table className="w-full border-collapse">
-          <caption className="sr-only">Each text</caption>
-          <thead>
-            <tr>
-              <th scope="col" className={TH}>To</th>
-              <th scope="col" className={`${TH} hidden md:table-cell`}>Text</th>
-              <th scope="col" className={TH}>What became of it</th>
-            </tr>
-          </thead>
+        <Table caption="Each text">
+          <TableHead>
+            <Th>To</Th>
+            <Th from="md">Text</Th>
+            <Th>What became of it</Th>
+          </TableHead>
           <tbody>
             {messages.map(message => (
               <tr key={message.id}>
-                <th scope="row" className={`${TD} whitespace-nowrap text-left font-normal`}>{phone(message.toPhone)}</th>
-                <td className={`${TD} hidden md:table-cell`}>{message.body}</td>
-                <td className={TD}>
+                <RowName className="whitespace-nowrap">{phone(message.toPhone)}</RowName>
+                <Td from="md">{message.body}</Td>
+                <Td>
                   <span className={BAD.has(message.status) ? "font-semibold text-owed" : ""}>{TEXT_STATUS[message.status] ?? message.status}</span>
                   {BAD.has(message.status) && message.statusReason && <span className="block text-base">{message.statusReason}</span>}
                   {message.studentId && (
                     <span className="block"><TextLink href={`/pupils/${message.studentId}`} className="whitespace-nowrap">Open the account</TextLink></span>
                   )}
-                </td>
+                </Td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {batch.hasNextPage && (
         <div className="flex flex-wrap items-center gap-4">
           <p>{`These are the first ${messages.length} of ${total}.`}</p>
-          <Button look="plain" onClick={() => batch.fetchNextPage()} busy={batch.isFetchingNextPage && "Loading…"}>Show more</Button>
+          <Button variant="plain" onClick={() => batch.fetchNextPage()} busy={batch.isFetchingNextPage && "Loading…"}>Show more</Button>
         </div>
       )}
     </>

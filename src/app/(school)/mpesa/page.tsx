@@ -6,7 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { Slip } from "@/components/mpesa/slip";
-import { Button, FIGURE, Notice, PageTitle, Problem, Stale, TD, TextField, TextLink, TH, Waiting } from "@/components/ui";
+import { TextField } from "@/components/field";
+import { PageTitle, Problem, Stale, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { RowName, Table, TableHead, Td, Th } from "@/components/ui/table";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
@@ -92,7 +97,7 @@ function Transactions({ view }: { view: View }) {
               ? "Every M-Pesa payment has a pupil"
               : `${counted(waiting, "M-Pesa payment", "M-Pesa payments")} waiting for a pupil, ${kes(data.unmatchedCents)}`}
         </PageTitle>
-        <p className="text-soft">
+        <p className="text-muted-foreground">
           A payment with a right admission number goes to its pupil by itself. The rest wait here for you to say whose they are.
         </p>
       </div>
@@ -105,7 +110,7 @@ function Transactions({ view }: { view: View }) {
                 <Link
                   href={v.show === "waiting" ? "/mpesa" : `/mpesa?show=${v.show}`}
                   aria-current={v === view ? "page" : undefined}
-                  className={`flex min-h-11 items-center border border-carbon px-4 font-semibold ${v === view ? "bg-carbon text-white" : "text-carbon hover:bg-wash"}`}
+                  className={`flex min-h-11 items-center border border-primary px-4 font-semibold ${v === view ? "bg-primary text-primary-foreground" : "text-primary hover:bg-muted"}`}
                 >
                   {v.label}
                 </Link>
@@ -125,14 +130,14 @@ function Transactions({ view }: { view: View }) {
             />
           </div>
           {view.show === "waiting" && waiting > 0 && (
-            <Button look="plain" onClick={() => tryAll.mutate()} busy={tryAll.isPending && "Trying…"}>Try matching again</Button>
+            <Button variant="plain" onClick={() => tryAll.mutate()} busy={tryAll.isPending && "Trying…"}>Try matching again</Button>
           )}
         </div>
       </div>
 
       <div ref={newsLine} tabIndex={-1} role="status">
         {news && (
-          <Notice tone={news.unexpected ? "problem" : "done"}>
+          <Alert variant={news.unexpected ? "problem" : "done"}>
             {news.text}
             {news.pupilId && (
               <>
@@ -140,7 +145,7 @@ function Transactions({ view }: { view: View }) {
                 <TextLink href={`/pupils/${news.pupilId}`}>Open the account</TextLink>
               </>
             )}
-          </Notice>
+          </Alert>
         )}
       </div>
       <Problem error={tryAll.error} />
@@ -162,7 +167,7 @@ function Transactions({ view }: { view: View }) {
         <p className="flex flex-wrap items-center gap-3">
           {`Showing ${data.transactions.length} of ${data.total}.`}
           {limit < MOST
-            ? <Button look="plain" onClick={() => setLimit(Math.min(limit * 2, MOST))} busy={list.isFetching && "Loading…"}>Show more</Button>
+            ? <Button variant="plain" onClick={() => setLimit(Math.min(limit * 2, MOST))} busy={list.isFetching && "Loading…"}>Show more</Button>
             : "Search to find the others."}
         </p>
       )}
@@ -193,64 +198,61 @@ function Settled({ view, rows, onDone }: {
     <>
       <Problem error={putBack.error} />
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
-          <caption className="sr-only">{view.show === "aside" ? "Payments set aside" : "Payments matched"}</caption>
-          <thead>
-            <tr>
-              <th scope="col" className={TH}>Payment</th>
-              <th scope="col" className={`${TH} hidden md:table-cell`}>From</th>
-              <th scope="col" className={`${TH} hidden md:table-cell`}>Account typed</th>
-              <th scope="col" className={`${TH} ${FIGURE}`}>KES</th>
-              <th scope="col" className={TH}>{view.show === "aside" ? "Why" : "Pupil"}</th>
-              {view.show === "aside" && <th scope="col" className={TH}><span className="sr-only">Put back</span></th>}
-            </tr>
-          </thead>
+        <Table caption={view.show === "aside" ? "Payments set aside" : "Payments matched"}>
+          <TableHead>
+            <Th>Payment</Th>
+            <Th from="md">From</Th>
+            <Th from="md">Account typed</Th>
+            <Th figure>KES</Th>
+            <Th>{view.show === "aside" ? "Why" : "Pupil"}</Th>
+            {view.show === "aside" && <Th><span className="sr-only">Put back</span></Th>}
+          </TableHead>
           <tbody>
             {rows.map(row => (
               <tr key={row.id}>
-                <th scope="row" className={`${TD} text-left font-normal`}>
+                <RowName>
                   {row.transactionId}
-                  <span className="block text-base text-soft">{atTime(row.transactedAt)}</span>
+                  <span className="block text-base text-muted-foreground">{atTime(row.transactedAt)}</span>
                   {/* On a phone the next two columns are said here instead. */}
                   <span className="block text-base md:hidden">{row.payerName}</span>
                   {row.accountReference && <span className="block text-base md:hidden">{`For ${row.accountReference}`}</span>}
-                </th>
-                <td className={`${TD} hidden md:table-cell`}>
+                </RowName>
+                <Td from="md">
                   {row.payerName}
-                  <span className="block text-base text-soft">{phone(row.msisdn)}</span>
-                </td>
-                <td className={`${TD} hidden md:table-cell`}>{row.accountReference}</td>
-                <td className={`${TD} ${FIGURE}`}>{shillings(row.amountCents)}</td>
+                  <span className="block text-base text-muted-foreground">{phone(row.msisdn)}</span>
+                </Td>
+                <Td from="md">{row.accountReference}</Td>
+                <Td figure>{shillings(row.amountCents)}</Td>
                 {view.show === "aside"
                   ? (
                       <>
-                        <td className={TD}>{row.statusReason}</td>
-                        <td className={`${TD} text-right`}>
+                        <Td>{row.statusReason}</Td>
+                        <Td figure>
                           <Button
-                            look="plain"
+                            variant="plain"
                             onClick={() => putBack.mutate(row)}
                             disabled={putBack.isPending}
                             busy={putBack.isPending && putBack.variables.id === row.id && "Putting back…"}
                           >
                             Put back
                           </Button>
-                        </td>
+                        </Td>
                       </>
                     )
                   : (
-                      <td className={TD}>
+                      <Td>
                         {row.matchedTo && (
                           <>
                             <TextLink href={`/pupils/${row.matchedTo.studentId}`}>{row.matchedTo.name}</TextLink>
-                            <span className="block text-base text-soft">{row.matchedTo.admissionNumber}</span>
+                            <span className="block text-base text-muted-foreground">{row.matchedTo.admissionNumber}</span>
                           </>
                         )}
-                      </td>
+                      </Td>
                     )}
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
     </>
   );

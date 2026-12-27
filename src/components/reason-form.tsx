@@ -2,10 +2,11 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-import { NoAnswer } from "@/lib/api/answer";
 import { toFirstProblem } from "@/lib/first-problem";
 
-import { Button, Notice, Problem, TextField } from "./ui";
+import { TextField } from "./field";
+import { SaveProblem } from "./page-states";
+import { Button } from "./ui/button";
 
 /** An action that needs its reason written down, opened in place under what it is about. */
 export function ReasonForm({ title, explain, label, action, doing, undo, pending, error, onSubmit, onCancel }: {
@@ -37,7 +38,7 @@ export function ReasonForm({ title, explain, label, action, doing, undo, pending
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-xl space-y-3 border-2 border-soft bg-white p-4">
+    <form onSubmit={submit} noValidate className="max-w-xl space-y-3 border-2 border-input bg-background p-4">
       <h3 ref={heading} tabIndex={-1} className="font-bold">{title}</h3>
       <p>{explain}</p>
       <TextField
@@ -48,16 +49,10 @@ export function ReasonForm({ title, explain, label, action, doing, undo, pending
         onChange={e => setReason(e.target.value)}
         problem={checked && !reason.trim() ? "Write a few words, so the next person knows." : null}
       />
-      {error instanceof NoAnswer
-        ? (
-            <Notice tone="problem" role="alert">
-              There was no answer, so this may or may not be done. You can press again: it will not be done twice.
-            </Notice>
-          )
-        : <Problem error={error} />}
+      <SaveProblem error={error} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" look={undo ? "undo" : "main"} busy={pending && doing}>{action}</Button>
-        <Button look="plain" onClick={onCancel} disabled={pending}>Cancel</Button>
+        <Button type="submit" variant={undo ? "undo" : "main"} busy={pending && doing}>{action}</Button>
+        <Button variant="plain" onClick={onCancel} disabled={pending}>Go back</Button>
       </div>
     </form>
   );

@@ -1,12 +1,16 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useState } from "react";
 
 import { DoorPage } from "@/components/door-page";
 import { NewPassword, passwordProblem } from "@/components/new-password";
-import { Button, ButtonLink, Notice, Problem, TextLink } from "@/components/ui";
+import { Problem } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Refusal } from "@/lib/api/answer";
 import { resetPassword } from "@/lib/api/auth";
 import { toFirstProblem } from "@/lib/first-problem";
@@ -39,8 +43,8 @@ function ResetForm() {
   if (reset.isSuccess) {
     return (
       <>
-        <Notice tone="done" role="status">Your password is changed, and every device that was signed in has been signed out.</Notice>
-        <ButtonLink href="/sign-in">Sign in</ButtonLink>
+        <Alert variant="done" role="status">Your password is changed, and every device that was signed in has been signed out.</Alert>
+        <Button asChild><Link href="/sign-in">Sign in</Link></Button>
       </>
     );
   }

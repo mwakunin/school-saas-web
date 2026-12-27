@@ -5,16 +5,17 @@ import { type ReactNode, useEffect } from "react";
 
 import { Refusal } from "@/lib/api/answer";
 import { useMe } from "@/lib/me";
+import { homeOf, mayOpen, placeAt } from "@/lib/places";
 
 import { DoorPage } from "./door-page";
+import { PageTitle, Waiting } from "./page-states";
 import { SignOut } from "./sign-out";
-import { Waiting } from "./ui";
-
-const OFFICE = new Set(["admin", "bursar"]);
+import { TextLink } from "./text-link";
 
 /**
- * Who may see the office's screens. It decides only what to draw: the API
- * refuses whatever a role does not include, whether or not this ran.
+ * Lets in whoever is signed in and has a role here. It decides only what to
+ * draw: the API refuses whatever a role does not include, whether or not this
+ * ran.
  */
 export function Gate({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -63,16 +64,34 @@ export function Gate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!me.data.roles.some(role => OFFICE.has(role))) {
-    return (
-      <DoorPage title={me.data.school.name}>
-        <p>
-          {`You are signed in as ${me.data.name}. These screens are for the school's office. The ones for teachers and parents are not ready yet.`}
-        </p>
-        <SignOut />
-      </DoorPage>
-    );
-  }
-
   return children;
+}
+
+/** Inside the gate: draws a page for the roles it belongs to, and takes everybody else to where they start. */
+export function Role({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const path = usePathname();
+  const roles = useMe().data?.roles ?? [];
+  const place = placeAt(path);
+  const home = homeOf(roles);
+  const allowed = !place || mayOpen(place, roles);
+  // The front page is the office's. Somebody else opening the address means to start.
+  const elsewhere = !allowed && path === "/" ? home : undefined;
+
+  useEffect(() => {
+    if (elsewhere)
+      router.replace(elsewhere);
+  }, [elsewhere, router]);
+
+  if (allowed)
+    return children;
+  if (elsewhere)
+    return null;
+  return (
+    <>
+      <PageTitle>Not one of your pages</PageTitle>
+      <p>Your role at this school does not include this. If it should, ask the head to give you the role.</p>
+      {home && <p><TextLink href={home}>Go to your first page</TextLink></p>}
+    </>
+  );
 }

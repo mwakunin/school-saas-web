@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import Mpesa from "@/app/(office)/mpesa/page";
+import Mpesa from "@/app/(school)/mpesa/page";
 import type { Transaction } from "@/lib/mpesa";
 import { fakeApi, show } from "@/test/fake-api";
 

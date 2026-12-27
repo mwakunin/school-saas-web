@@ -1,0 +1,65 @@
+import type { Me } from "./me";
+
+export type Role = Me["roles"][number];
+
+export interface Place {
+  href: string;
+  label: string;
+  /** Who it is for. The API refuses the rest, whatever is drawn. */
+  roles: Role[];
+  /** Pages with another address that belong to it. */
+  under?: string[];
+}
+
+const OFFICE: Role[] = ["admin", "bursar"];
+const HEAD: Role[] = ["admin"];
+const TEACHING: Role[] = ["admin", "teacher"];
+const STAFF: Role[] = ["admin", "bursar", "teacher"];
+
+/** Every place in the app, in the order the header lists them. */
+export const SECTIONS: { name: string; places: Place[] }[] = [
+  {
+    name: "Money",
+    places: [
+      { href: "/", label: "Balances", roles: OFFICE, under: ["/classes"] },
+      { href: "/mpesa", label: "M-Pesa", roles: OFFICE },
+      { href: "/reminders", label: "Reminders", roles: OFFICE },
+      { href: "/fees", label: "Fees", roles: OFFICE },
+      { href: "/bills", label: "Raise bills", roles: OFFICE },
+    ],
+  },
+  {
+    name: "Pupils",
+    places: [
+      { href: "/pupils", label: "Register", roles: STAFF },
+      { href: "/import", label: "Add from a sheet", roles: OFFICE },
+    ],
+  },
+  {
+    name: "School",
+    places: [
+      { href: "/paybill", label: "M-Pesa number", roles: HEAD },
+    ],
+  },
+];
+
+const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
+
+/** The place a page belongs to, by the longest address that fits. */
+export function placeAt(path: string): Place | undefined {
+  const fits = SECTIONS.flatMap(section => section.places).flatMap(place =>
+    [place.href, ...place.under ?? []].filter(href => href === "/" ? path === "/" : within(path, href)).map(href => ({ place, href })));
+  return fits.sort((a, b) => b.href.length - a.href.length)[0]?.place;
+}
+
+export const mayOpen = (place: Place, roles: readonly Role[]) => place.roles.some(role => roles.includes(role));
+
+/** The sections somebody has, with only the places in them that are theirs. */
+export function sectionsFor(roles: readonly Role[]) {
+  return SECTIONS
+    .map(section => ({ ...section, places: section.places.filter(place => mayOpen(place, roles)) }))
+    .filter(section => section.places.length > 0);
+}
+
+/** Where somebody starts. */
+export const homeOf = (roles: readonly Role[]) => sectionsFor(roles)[0]?.places[0]?.href;

@@ -4,7 +4,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useState } from "react";
 
-import { Button, Field, FIELD, Notice, PageTitle, Problem, TextField, Waiting } from "@/components/ui";
+import { Field, FIELD, TextField } from "@/components/field";
+import { PageTitle, Problem, Waiting } from "@/components/page-states";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { answer, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
@@ -105,7 +108,7 @@ function Compose() {
     <>
       <div className="space-y-1">
         <PageTitle>Fee reminders</PageTitle>
-        <p className="text-soft">One text for each pupil who owes, to the parent who is their main contact. You see it before anything is sent.</p>
+        <p className="text-muted-foreground">One text for each pupil who owes, to the parent who is their main contact. You see it before anything is sent.</p>
       </div>
 
       <form onSubmit={look} noValidate className="max-w-xl">
@@ -143,9 +146,9 @@ function Compose() {
             {props => <textarea {...props} rows={4} className={FIELD} value={words} onChange={e => changing(setWords)(e.target.value)} />}
           </Field>
           {dear.length > 0 && (
-            <Notice>
+            <Alert>
               {`Each text costs up to three times as much with ${dear.join(" ")} in it. Type plain quotes, dashes and letters instead.`}
-            </Notice>
+            </Alert>
           )}
           <Problem error={preview.error} />
           {!looked && <Button type="submit" busy={preview.isPending && "Checking…"}>See who would get it</Button>}
@@ -165,14 +168,14 @@ function Preview({ looked, send }: {
   const texts = counted(result.recipients, "text", "texts");
 
   return (
-    <section aria-label="What would be sent" className="max-w-xl space-y-4 border-2 border-carbon p-5">
+    <section aria-label="What would be sent" className="max-w-xl space-y-4 border-2 border-primary p-5">
       <div role="status">
         <h2>{result.recipients === 0 ? "Nobody would get this" : `${texts}, about ${kes(result.estimatedCostCents)}`}</h2>
       </div>
 
       {result.sample.map(text => (
-        <figure key={text.to + text.body} className="border-l-4 border-rule pl-4">
-          <figcaption className="text-base text-soft">{`To ${phone(text.to)}`}</figcaption>
+        <figure key={text.to + text.body} className="border-l-4 border-border pl-4">
+          <figcaption className="text-base text-muted-foreground">{`To ${phone(text.to)}`}</figcaption>
           <p>{text.body}</p>
         </figure>
       ))}
@@ -180,9 +183,9 @@ function Preview({ looked, send }: {
       <SkippedList skipped={result.skipped} />
 
       {send.inDoubt && (
-        <Notice tone="problem" role="alert">
+        <Alert variant="problem" role="alert">
           There was no answer, so these may or may not be on their way. Send it again: nobody will get it twice.
-        </Notice>
+        </Alert>
       )}
       {!(send.error instanceof NoAnswer) && <Problem error={send.error} />}
 
@@ -208,6 +211,6 @@ function SkippedList({ skipped }: { skipped: ReminderResult["skipped"] }) {
             <p>{numbers.join(", ")}</p>
           </details>
         )
-      : <p key={reason} className="text-soft">{line}</p>;
+      : <p key={reason} className="text-muted-foreground">{line}</p>;
   });
 }

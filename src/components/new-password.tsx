@@ -1,6 +1,6 @@
 import { PASSWORD } from "@/lib/api/auth";
 
-import { TextField } from "./ui";
+import { TextField } from "./field";
 
 /** What is wrong with a password somebody is choosing, or null. */
 export function passwordProblem(password: string): string | null {

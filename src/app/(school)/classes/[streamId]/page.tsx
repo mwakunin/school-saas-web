@@ -1,10 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
-import { Balance, ButtonLink, Field, FIELD, FIGURE, PageTitle, Stale, TD, TextLink, TH, Waiting } from "@/components/ui";
+import { Balance } from "@/components/balance";
+import { Field, FIELD } from "@/components/field";
+import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Button } from "@/components/ui/button";
+import { RowName, Table, TableHead, Td, Th, Tr } from "@/components/ui/table";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { counted } from "@/lib/counted";
@@ -49,7 +55,7 @@ export default function ClassBalances() {
               : `${owing} of ${counted(rows.length, "pupil", "pupils")} ${owing === 1 ? "owes" : "owe"} ${kes(pupils.data.totalOutstandingCents)}.`}
           </p>
         </div>
-        {owing > 0 && <ButtonLink look="plain" href={`/reminders?class=${streamId}`}>Text a reminder to this class</ButtonLink>}
+        {owing > 0 && <Button variant="plain" asChild><Link href={`/reminders?class=${streamId}`}>Text a reminder to this class</Link></Button>}
       </div>
 
       {rows.length > 0 && (
@@ -64,32 +70,29 @@ export default function ClassBalances() {
               )}
             </Field>
           </div>
-          <table className="w-full border-collapse">
-            <caption className="sr-only">{`What each pupil in ${name} owes`}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className={TH}>Pupil</th>
-                <th scope="col" className={`${TH} hidden sm:table-cell`}>Admission number</th>
-                <th scope="col" className={`${TH} ${FIGURE} hidden md:table-cell`}>Billed</th>
-                <th scope="col" className={`${TH} ${FIGURE} hidden md:table-cell`}>Paid</th>
-                <th scope="col" className={`${TH} ${FIGURE}`}>Balance</th>
-              </tr>
-            </thead>
+          <Table caption={`What each pupil in ${name} owes`}>
+            <TableHead>
+              <Th>Pupil</Th>
+              <Th from="sm">Admission number</Th>
+              <Th figure from="md">Billed</Th>
+              <Th figure from="md">Paid</Th>
+              <Th figure>Balance</Th>
+            </TableHead>
             <tbody>
               {rows.map(row => (
-                <tr key={row.studentId} className="hover:bg-wash">
-                  <th scope="row" className={`${TD} text-left font-normal`}>
+                <Tr key={row.studentId}>
+                  <RowName>
                     <TextLink href={`/pupils/${row.studentId}`}>{row.name}</TextLink>
-                    <span className="block text-base text-soft sm:hidden">{row.admissionNumber}</span>
-                  </th>
-                  <td className={`${TD} hidden sm:table-cell`}>{row.admissionNumber}</td>
-                  <td className={`${TD} ${FIGURE} hidden md:table-cell`}>{shillings(row.billedCents)}</td>
-                  <td className={`${TD} ${FIGURE} hidden md:table-cell`}>{shillings(row.paidCents)}</td>
-                  <td className={`${TD} text-right`}><Balance cents={row.balanceCents} /></td>
-                </tr>
+                    <span className="block text-base text-muted-foreground sm:hidden">{row.admissionNumber}</span>
+                  </RowName>
+                  <Td from="sm">{row.admissionNumber}</Td>
+                  <Td figure from="md">{shillings(row.billedCents)}</Td>
+                  <Td figure from="md">{shillings(row.paidCents)}</Td>
+                  <Td figure className="whitespace-normal"><Balance cents={row.balanceCents} /></Td>
+                </Tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </>
       )}
     </>

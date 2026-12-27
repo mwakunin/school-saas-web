@@ -13,7 +13,10 @@ import { centsTyped, kes, shillings } from "@/lib/money";
 import { useOneAct } from "@/lib/one-act";
 import { MONEY } from "@/lib/queries";
 
-import { Button, Field, FIELD, Notice, Problem, TextField } from "../ui";
+import { Field, FIELD, TextField } from "../field";
+import { Problem } from "../page-states";
+import { Alert } from "../ui/alert";
+import { Button } from "../ui/button";
 
 type Recorded = paths["/payments"]["post"]["requestBody"]["content"]["application/json"];
 type Method = Recorded["method"];
@@ -82,7 +85,7 @@ export function RecordPayment({ student, onDone, onCancel }: {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-xl space-y-4 border-2 border-carbon p-5">
+    <form onSubmit={submit} noValidate className="max-w-xl space-y-4 border-2 border-primary p-5">
       <h2 ref={heading} tabIndex={-1}>{`Record a payment for ${student.name}`}</h2>
       <fieldset disabled={record.inDoubt || record.isPending} className="space-y-4">
         <legend className="sr-only">Payment</legend>
@@ -123,9 +126,9 @@ export function RecordPayment({ student, onDone, onCancel }: {
       </fieldset>
 
       {record.inDoubt && (
-        <Notice tone="problem" role="alert">
+        <Alert variant="problem" role="alert">
           {`There was no answer, so this ${kes(cents ?? 0)} may or may not be recorded. Send it again: it will not be recorded twice.`}
-        </Notice>
+        </Alert>
       )}
       {!(record.error instanceof NoAnswer) && <Problem error={record.error} />}
 
@@ -133,7 +136,7 @@ export function RecordPayment({ student, onDone, onCancel }: {
         <Button type="submit" busy={record.isPending && "Recording…"}>
           {record.inDoubt ? "Send it again" : `Record ${cents ? kes(cents) : "payment"}`}
         </Button>
-        <Button look="plain" onClick={cancel} disabled={record.isPending}>
+        <Button variant="plain" onClick={cancel} disabled={record.isPending}>
           {record.inDoubt ? "Close and look at the account" : "Cancel"}
         </Button>
       </div>

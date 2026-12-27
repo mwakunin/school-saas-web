@@ -7,7 +7,9 @@ import { useState } from "react";
 import { Bills } from "@/components/account/bills";
 import { Payments } from "@/components/account/payments";
 import { RecordPayment } from "@/components/account/record-payment";
-import { Balance, Button, PageTitle, Stale, Waiting } from "@/components/ui";
+import { Balance } from "@/components/balance";
+import { PageTitle, Stale, Waiting } from "@/components/page-states";
+import { Button } from "@/components/ui/button";
 import { accountOf } from "@/lib/account";
 import { kes } from "@/lib/money";
 import { phone } from "@/lib/phone";
@@ -44,7 +46,7 @@ export default function PupilAccount() {
               {contacts.map(contact => (
                 <li key={contact.phone + contact.name}>
                   {`${contact.name}${contact.relationship ? ` (${contact.relationship})` : ""}: `}
-                  <a href={`tel:${contact.phone}`} className="font-semibold text-carbon underline underline-offset-2">{phone(contact.phone)}</a>
+                  <a href={`tel:${contact.phone}`} className="font-semibold text-primary underline underline-offset-2">{phone(contact.phone)}</a>
                 </li>
               ))}
             </ul>
@@ -55,8 +57,8 @@ export default function PupilAccount() {
           <dd>{kes(billedCents)}</dd>
           <dt className="text-left">Paid</dt>
           <dd>{kes(paidCents)}</dd>
-          <dt className="border-t border-ink pt-1 text-left font-semibold">Balance</dt>
-          <dd className="border-t border-ink pt-1 text-xl"><Balance cents={balanceCents} /></dd>
+          <dt className="border-t border-foreground pt-1 text-left font-semibold">Balance</dt>
+          <dd className="border-t border-foreground pt-1 text-xl"><Balance cents={balanceCents} /></dd>
         </dl>
       </div>
 
@@ -73,7 +75,7 @@ export default function PupilAccount() {
           )
         : <Button onClick={() => setRecording(true)}>Record a payment</Button>}
 
-      <Bills invoices={invoices} />
+      <Bills student={student} invoices={invoices} />
       <Payments payments={payments} invoices={invoices} placing={placing} onPlaced={() => setPlacing(null)} />
     </>
   );

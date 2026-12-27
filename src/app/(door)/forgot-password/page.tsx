@@ -4,7 +4,11 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
 import { DoorPage } from "@/components/door-page";
-import { Button, Notice, Problem, TextField, TextLink } from "@/components/ui";
+import { TextField } from "@/components/field";
+import { Problem } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { askForReset } from "@/lib/api/auth";
 
 export default function ForgotPassword() {
@@ -22,9 +26,9 @@ export default function ForgotPassword() {
       {ask.isSuccess
         ? (
             // The API does not say whether the address has an account, so neither does this.
-            <Notice tone="done" role="status">
+            <Alert variant="done" role="status">
               {`If ${email.trim()} has an account, a link is on its way to it. It works once, for one hour. If it does not come, look in the spam folder.`}
-            </Notice>
+            </Alert>
           )
         : (
             <form onSubmit={submit} className="space-y-4">

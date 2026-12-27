@@ -1,31 +1,33 @@
+import { authClient } from "../auth-client";
 import { tellOtherTabs } from "../session";
-import { answer } from "./answer";
+import { NoAnswer, refusalFrom } from "./answer";
 
-/** Better Auth's own routes are not in the API's description, so these four are written out. */
-function post(path: string, body: object): Promise<unknown> {
-  return answer((async () => {
-    const response = await fetch(`/api/auth/${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const said: unknown = await response.json().catch(() => null);
-    return { data: said, error: said, response };
-  })());
+/** What Better Auth's client was told, in this app's terms: it throws a lost connection, and returns a no. */
+async function told<T>(call: Promise<{ data: T | null; error: { status: number } | null }>): Promise<T> {
+  let settled;
+  try {
+    settled = await call;
+  }
+  catch {
+    throw new NoAnswer();
+  }
+  if (settled.error)
+    throw refusalFrom(settled.error.status, settled.error);
+  return settled.data as T;
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
-  await post("sign-in/email", { email, password });
+  await told(authClient.signIn.email({ email, password }));
   tellOtherTabs();
 }
 
 export async function signOut(): Promise<void> {
-  await post("sign-out", {});
+  await told(authClient.signOut());
   tellOtherTabs();
 }
 
-export const askForReset = (email: string) => post("request-password-reset", { email });
-export const resetPassword = (token: string, newPassword: string) => post("reset-password", { token, newPassword });
+export const askForReset = (email: string) => told(authClient.requestPasswordReset({ email }));
+export const resetPassword = (token: string, newPassword: string) => told(authClient.resetPassword({ token, newPassword }));
 
 /** The API's own limits (src/lib/auth.ts). */
 export const PASSWORD = { min: 10, max: 128 };

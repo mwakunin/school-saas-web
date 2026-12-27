@@ -10,7 +10,10 @@ import { centsTyped, kes, shillings } from "@/lib/money";
 import { MONEY } from "@/lib/queries";
 import { oldestFirst } from "@/lib/split";
 
-import { Button, Notice, Problem, TextField } from "../ui";
+import { TextField } from "../field";
+import { Problem } from "../page-states";
+import { Alert } from "../ui/alert";
+import { Button } from "../ui/button";
 
 /**
  * Which terms a payment settles. It opens with the oldest bills filled in, and
@@ -62,7 +65,7 @@ export function PlacePayment({ payment, bills, onDone }: { payment: Payment; bil
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-xl space-y-4 border-2 border-carbon bg-white p-4">
+    <form onSubmit={submit} noValidate className="max-w-xl space-y-4 border-2 border-primary bg-background p-4">
       <h3 ref={heading} tabIndex={-1} className="font-bold">{`Which term is this ${kes(payment.unallocatedCents)} for?`}</h3>
       {parts.map(({ bill, problem }) => (
         <TextField
@@ -85,14 +88,14 @@ export function PlacePayment({ payment, bills, onDone }: { payment: Payment; bil
       </p>
       {place.error instanceof NoAnswer
         ? (
-            <Notice tone="problem" role="alert">
+            <Alert variant="problem" role="alert">
               There was no answer, so this may or may not be saved. Look at the payment above: once it shows the term, it is.
-            </Notice>
+            </Alert>
           )
         : <Problem error={place.error} />}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={!ready} busy={place.isPending && "Saving…"}>Put it to these terms</Button>
-        <Button look="plain" onClick={onDone} disabled={place.isPending}>Leave it as a credit</Button>
+        <Button variant="plain" onClick={onDone} disabled={place.isPending}>Leave it as a credit</Button>
       </div>
     </form>
   );

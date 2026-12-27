@@ -1,12 +1,15 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useState } from "react";
 
 import { DoorPage } from "@/components/door-page";
 import { NewPassword, passwordProblem } from "@/components/new-password";
-import { Button, ButtonLink, Notice, Problem } from "@/components/ui";
+import { Problem } from "@/components/page-states";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { answer, Refusal } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { toFirstProblem } from "@/lib/first-problem";
@@ -44,10 +47,10 @@ function AcceptForm() {
   if (accept.data) {
     return (
       <>
-        <Notice tone="done" role="status">
+        <Alert variant="done" role="status">
           {`You have joined ${accept.data.schoolName}. Sign in with ${accept.data.email}${accept.data.passwordSet ? " and the password you just chose" : " and the password you already use"}.`}
-        </Notice>
-        <ButtonLink href="/sign-in">Sign in</ButtonLink>
+        </Alert>
+        <Button asChild><Link href="/sign-in">Sign in</Link></Button>
       </>
     );
   }

@@ -42,6 +42,20 @@ export async function answer<T>(call: Promise<Answered<T>>): Promise<T> {
   throw refusalFrom(response.status, error);
 }
 
+/**
+ * Adds something unless it is there already, so that a job of many writes can
+ * stop half way and be started again.
+ */
+export async function unlessThere(added: Promise<unknown>): Promise<void> {
+  try {
+    await added;
+  }
+  catch (error) {
+    if (!(error instanceof Refusal && error.status === 409))
+      throw error;
+  }
+}
+
 const FIXED: Record<number, string> = {
   401: "You are signed out. Sign in again, then try once more.",
   403: "Your role at this school does not include this.",
