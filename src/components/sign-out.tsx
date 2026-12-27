@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { NoAnswer, said } from "@/lib/api/answer";
 import { signOut } from "@/lib/api/auth";
 
-import { Button } from "./ui";
+import { Button } from "./ui/button";
 
 /** A whole new page rather than a change of route, so nothing this person saw stays in memory. */
 export function SignOut({ onCover = false }: { onCover?: boolean }) {
@@ -22,7 +22,7 @@ export function SignOut({ onCover = false }: { onCover?: boolean }) {
   return (
     <>
       <Button
-        look={onCover ? "cover" : "plain"}
+        variant={onCover ? "cover" : "plain"}
         onClick={() => leave.mutate()}
         busy={leave.isPending && "Signing out…"}
       >

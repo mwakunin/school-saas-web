@@ -7,7 +7,7 @@ export type Skipped = ReminderResult["skipped"][number];
 
 /** Why some families get no text, with those the office can do something about first. */
 export const SKIPPED: { reason: Skipped["reason"]; said: string; fixable: boolean }[] = [
-  { reason: "no_guardian", said: "have no parent on file to text", fixable: true },
+  { reason: "no_guardian", said: "have no parent on file who gets fee reminders", fixable: true },
   { reason: "no_balance", said: "owe nothing, or less than that", fixable: false },
   { reason: "no_report_card", said: "have no released report card", fixable: false },
 ];

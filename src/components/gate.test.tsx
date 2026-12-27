@@ -10,13 +10,16 @@ import { SESSION_CHANNEL } from "@/lib/session";
 import { fakeApi, show } from "@/test/fake-api";
 import { went } from "@/test/setup";
 
-import { Gate } from "./gate";
+import { Gate, Role } from "./gate";
+import { SignOut } from "./sign-out";
 
 const me = (...roles: string[]) => ({ status: 200, body: { name: "Peter Owino", roles, school: { id: "s", name: "Mwangaza Junior Academy" } } });
 
+const inside = <Gate><Role>the books</Role></Gate>;
+
 it("lets the office in", async () => {
   fakeApi({ "GET /me": me("teacher", "bursar") });
-  show(<Gate>the books</Gate>);
+  show(inside);
   expect(await screen.findByText("the books")).toBeTruthy();
 });
 
@@ -28,10 +31,11 @@ it("sends somebody signed out to sign in, and back to where they were going", as
   expect(screen.queryByText("the books")).toBeNull();
 });
 
-it("tells a parent these screens are not theirs, and draws none of them", async () => {
+it("does not draw a page for somebody whose role does not include it", async () => {
   fakeApi({ "GET /me": me("guardian") });
-  show(<Gate>the books</Gate>);
-  expect(await screen.findByText(/These screens are for the school's office/)).toBeTruthy();
+  window.history.replaceState(null, "", "/mpesa");
+  show(inside);
+  expect(await screen.findByRole("heading", { name: "Not one of your pages" })).toBeTruthy();
   expect(screen.queryByText("the books")).toBeNull();
 });
 
@@ -76,13 +80,14 @@ it("asks again who this is when something it shows is refused", async () => {
     "GET /me": () => me((asked += 1) === 1 ? "bursar" : "guardian"),
     "GET /academic-years": { status: 403, body: { message: "Forbidden" } },
   });
-  show(<Gate><Books /></Gate>);
-  expect(await screen.findByText(/These screens are for the school's office/)).toBeTruthy();
+  window.history.replaceState(null, "", "/mpesa");
+  show(<Gate><Role><Books /></Role></Gate>);
+  expect(await screen.findByRole("heading", { name: "Not one of your pages" })).toBeTruthy();
 });
 
 it("does not say who is signed in when signing out gets no answer", async () => {
   fakeApi({ "GET /me": me("guardian"), "POST /auth/sign-out": "nothing" });
-  const { user } = show(<Gate>the books</Gate>);
+  const { user } = show(<Gate><SignOut /></Gate>);
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("may still be signed in");
@@ -98,7 +103,7 @@ it("says so when there is no school at the address", async () => {
 it("offers to sign out again when they chose to stay on the page", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fakeApi({ "GET /me": me("guardian"), "POST /auth/sign-out": { status: 200, body: {} } });
-  const { user } = show(<Gate>the books</Gate>);
+  const { user } = show(<Gate><SignOut /></Gate>);
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
   await screen.findByRole("button", { name: "Signing out…" });
   // A browser that asks "Leave this page?" and is told no goes nowhere, as here.

@@ -23,8 +23,10 @@ type Answers = Record<string, Said | ((call: Call) => Said | Promise<Said>)>;
  */
 export function fakeApi(answers: Answers): Call[] {
   const calls: Call[] = [];
-  vi.stubGlobal("fetch", async (input: Request | string, init?: RequestInit) => {
-    const request = typeof input === "string" ? new Request(new URL(input, window.location.href), init) : input;
+  vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+    const request = input instanceof Request
+      ? input
+      : new Request(new URL(input, window.location.href), { method: init?.method, headers: init?.headers, body: init?.body });
     const { pathname, searchParams } = new URL(request.url);
     const text = await request.text();
     const call: Call = {
@@ -48,6 +50,14 @@ export function fakeApi(answers: Answers): Call[] {
 export function show(page: ReactNode) {
   return { user: userEvent.setup(), ...render(<Providers>{page}</Providers>) };
 }
+
+/**
+ * The name of something whose last words only a screen reader is given. The
+ * library that works names out here drops the space before those words, which
+ * browsers keep.
+ */
+export const spoken = (name: string) =>
+  new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll(" ", " ?")}$`);
 
 /** A page that can be left for another and come back to, without loading the app again. */
 export function Leavable({ children }: { children: ReactNode }) {

@@ -5,7 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useState } from "react";
 
 import { DoorPage } from "@/components/door-page";
-import { Button, Problem, TextField, TextLink } from "@/components/ui";
+import { TextField } from "@/components/field";
+import { Problem } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Button } from "@/components/ui/button";
 import { Refusal } from "@/lib/api/answer";
 import { signIn } from "@/lib/api/auth";
 import { nextPage } from "@/lib/next-page";

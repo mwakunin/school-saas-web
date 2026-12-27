@@ -4,7 +4,11 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
 import { DoorPage } from "@/components/door-page";
-import { Button, Notice, Problem, TextField, TextLink } from "@/components/ui";
+import { TextField } from "@/components/field";
+import { Problem } from "@/components/page-states";
+import { TextLink } from "@/components/text-link";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { NoAnswer } from "@/lib/api/answer";
 import { askForReset } from "@/lib/api/auth";
 
@@ -23,9 +27,9 @@ export default function ForgotPassword() {
       {ask.isSuccess
         ? (
             // The API does not say whether the address has an account, so neither does this.
-            <Notice tone="done" role="status">
+            <Alert variant="done" role="status">
               {`If ${ask.variables} has an account, a link is on its way to it. It works once, for one hour. If it does not come, look in the spam folder.`}
-            </Notice>
+            </Alert>
           )
         : (
             <form onSubmit={submit} className="space-y-4">
@@ -39,7 +43,7 @@ export default function ForgotPassword() {
                 onChange={e => setEmail(e.target.value)}
               />
               {ask.error instanceof NoAnswer
-                ? <Notice tone="problem" role="alert">There was no answer, so the link may or may not be on its way. You can press again.</Notice>
+                ? <Alert variant="problem" role="alert">There was no answer, so the link may or may not be on its way. You can press again.</Alert>
                 : <Problem error={ask.error} />}
               <Button type="submit" busy={ask.isPending && "Sending…"}>Send the link</Button>
             </form>

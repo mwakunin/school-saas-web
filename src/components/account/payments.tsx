@@ -11,7 +11,7 @@ import { kes } from "@/lib/money";
 import { MONEY } from "@/lib/queries";
 
 import { ReasonForm } from "../reason-form";
-import { Button } from "../ui";
+import { Button } from "../ui/button";
 import { PlacePayment } from "./place-payment";
 
 type Open = { what: "place" | "reverse"; id: string } | { what: "remove"; id: string; allocationId: string };
@@ -70,13 +70,13 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
           const partly = owed.filter(hasPart);
           const untouched = owed.filter(bill => !hasPart(bill));
           return (
-            <li key={payment.id} className="space-y-3 border-b border-rule py-4 first:border-t">
+            <li key={payment.id} className="space-y-3 border-b border-border py-4 first:border-t">
               <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
                 <div>
                   <p>
-                    <strong className={payment.reversedAt ? "font-semibold text-soft line-through" : "text-lg"}>{kes(payment.amountCents)}</strong>
+                    <strong className={payment.reversedAt ? "font-semibold text-muted-foreground line-through" : "text-lg"}>{kes(payment.amountCents)}</strong>
                     {` by ${METHOD[payment.method].replace(/^[BC]/, letter => letter.toLowerCase())} on ${onDay(payment.receivedAt)}`}
-                    {payment.reference && <span className="text-soft">{`, ref ${payment.reference}`}</span>}
+                    {payment.reference && <span className="text-muted-foreground">{`, ref ${payment.reference}`}</span>}
                   </p>
                   {payment.reversedAt && (
                     <p className="font-semibold text-owed">{`Reversed on ${onDay(payment.reversedAt)}: ${payment.reversalReason}`}</p>
@@ -86,7 +86,7 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                       {`${kes(part.amountCents)} went to ${termName(part)} `}
                       <button
                         type="button"
-                        className="min-h-6 font-semibold text-carbon underline underline-offset-2 disabled:opacity-60"
+                        className="min-h-6 font-semibold text-primary underline underline-offset-2 disabled:opacity-60"
                         disabled={saving}
                         onClick={() => {
                           remove.reset();
@@ -100,25 +100,25 @@ export function Payments({ payments, invoices, placing, onPlaced }: {
                   ))}
                   {free > 0 && <p className="text-settled">{`${kes(free)} is a credit, not put to a term`}</p>}
                   {free > 0 && partly.length > 0 && (
-                    <p className="text-soft">{`To put more to ${partly.map(termName).join(" or ")}, take it off there first.`}</p>
+                    <p className="text-muted-foreground">{`To put more to ${partly.map(termName).join(" or ")}, take it off there first.`}</p>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {free > 0 && untouched.length > 0 && (
-                    <Button look="plain" disabled={saving} onClick={() => setChosen({ what: "place", id: payment.id })}>Put it to a term</Button>
+                    <Button variant="plain" disabled={saving} onClick={() => setChosen({ what: "place", id: payment.id })}>Put it to a term</Button>
                   )}
                   <a
                     href={`/api/payments/${payment.id}/receipt`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-11 items-center rounded border border-carbon px-4 font-semibold text-carbon hover:bg-wash"
+                    className="inline-flex min-h-11 items-center rounded border border-primary px-4 font-semibold text-primary hover:bg-muted"
                   >
                     Receipt
                     <span className="sr-only">{` for ${kes(payment.amountCents)}, opens in a new tab`}</span>
                   </a>
                   {!payment.reversedAt && (
                     <Button
-                      look="undo"
+                      variant="undo"
                       disabled={saving}
                       onClick={() => {
                         reverse.reset();

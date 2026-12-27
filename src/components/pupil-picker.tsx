@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { classOf } from "@/lib/pupil";
 import { pupilsMatching } from "@/lib/queries";
 
-import { Problem, TextField } from "./ui";
+import { TextField } from "./field";
+import { Problem } from "./page-states";
 
 export interface Picked {
   id: string;
@@ -55,7 +56,7 @@ export function PupilPicker({ label, action, busy, onPick }: {
       </p>
       {settled && students?.length === 0 && <p>{`No pupil matches “${asked}”.`}</p>}
       {students && students.length > 0 && (
-        <ul className="divide-y divide-rule border border-rule bg-white">
+        <ul className="divide-y divide-border border border-border bg-background">
           {students.slice(0, SHOWN).map((student) => {
             const name = `${student.givenName} ${student.familyName}`;
             return (
@@ -64,14 +65,14 @@ export function PupilPicker({ label, action, busy, onPick }: {
                   type="button"
                   disabled={busy}
                   onClick={() => onPick({ id: student.id, name, admissionNumber: student.admissionNumber })}
-                  className="flex min-h-11 w-full flex-wrap items-baseline justify-between gap-x-4 px-3 py-2 text-left hover:bg-wash disabled:opacity-60"
+                  className="flex min-h-11 w-full flex-wrap items-baseline justify-between gap-x-4 px-3 py-2 text-left hover:bg-muted disabled:opacity-60"
                 >
                   <span>
                     <span className="sr-only">{`${action} `}</span>
-                    <span className="font-semibold text-carbon underline underline-offset-2">{name}</span>
+                    <span className="font-semibold text-primary underline underline-offset-2">{name}</span>
                     {` ${student.admissionNumber}`}
                   </span>
-                  <span className="text-soft">{classOf(student)}</span>
+                  <span className="text-muted-foreground">{classOf(student)}</span>
                 </button>
               </li>
             );

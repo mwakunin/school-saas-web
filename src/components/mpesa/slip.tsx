@@ -14,7 +14,10 @@ import { type Part, sharedEnding } from "@/lib/shared-digits";
 
 import { type Picked, PupilPicker } from "../pupil-picker";
 import { ReasonForm } from "../reason-form";
-import { Balance, Button, Notice, Problem } from "../ui";
+import { Balance } from "../balance";
+import { Problem } from "../page-states";
+import { Alert } from "../ui/alert";
+import { Button } from "../ui/button";
 
 /**
  * One payment nobody has claimed: on the left what the parent sent, torn off
@@ -77,7 +80,7 @@ export function Slip({ transaction, onDone }: {
   const from = [transaction.payerName, phone(transaction.msisdn)].filter(Boolean).join(", ");
 
   return (
-    <li className="grid border-b border-rule pb-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <li className="grid border-b border-border pb-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="slip self-start space-y-1 py-4 pl-7 pr-5 md:border-r-2 md:border-dashed md:border-slip-edge">
         <p className="text-2xl font-bold">{kes(transaction.amountCents)}</p>
         <p className="text-base">For account</p>
@@ -91,7 +94,7 @@ export function Slip({ transaction, onDone }: {
       <div className="space-y-3 pt-4 md:pl-6 md:pt-2">
         {transaction.suggestions.length > 0
           ? (
-              <ul className="divide-y divide-rule">
+              <ul className="divide-y divide-border">
                 {transaction.suggestions.map(pupil => (
                   <li key={pupil.studentId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
                     <div>
@@ -122,9 +125,9 @@ export function Slip({ transaction, onDone }: {
 
         {match.error instanceof NoAnswer
           ? (
-              <Notice tone="problem" role="alert">
+              <Alert variant="problem" role="alert">
                 There was no answer, so this payment may already be matched. You can press again: it cannot be matched twice.
-              </Notice>
+              </Alert>
             )
           : <Problem error={match.error ?? null} />}
 
@@ -147,13 +150,13 @@ export function Slip({ transaction, onDone }: {
               )
             : (
                 <div className="flex flex-wrap gap-2">
-                  <Button look="plain" onClick={() => setOther(true)}>
+                  <Button variant="plain" onClick={() => setOther(true)}>
                     {transaction.suggestions.length > 0 ? "Someone else" : "Find the pupil"}
                   </Button>
-                  <Button look="plain" onClick={() => setSettingAside(true)}>Set aside</Button>
+                  <Button variant="plain" onClick={() => setSettingAside(true)}>Set aside</Button>
                 </div>
               )}
-        {other && <Button look="plain" onClick={() => setOther(false)}>Close the search</Button>}
+        {other && <Button variant="plain" onClick={() => setOther(false)}>Close the search</Button>}
       </div>
     </li>
   );
@@ -168,6 +171,6 @@ function best(typed: string, suggestions: Suggestion[]): string {
 
 function Reference({ parts }: { parts: Part[] }) {
   return parts.map((part, index) => part.shared
-    ? <mark key={index} className="border-b-4 border-carbon bg-transparent font-bold text-ink">{part.text}</mark>
+    ? <mark key={index} className="border-b-4 border-primary bg-transparent font-bold text-foreground">{part.text}</mark>
     : <span key={index}>{part.text}</span>);
 }
