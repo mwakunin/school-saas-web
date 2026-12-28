@@ -1912,7 +1912,7 @@ export interface paths {
                             endsOn: string;
                             isCurrent: boolean;
                             /** Format: date-time */
-                            resultsClearedAt: string | null;
+                            resultsDueSince: string | null;
                         }[];
                     };
                 };
@@ -1998,7 +1998,7 @@ export interface paths {
                             endsOn: string;
                             isCurrent: boolean;
                             /** Format: date-time */
-                            resultsClearedAt: string | null;
+                            resultsDueSince: string | null;
                         };
                     };
                 };
@@ -2166,7 +2166,7 @@ export interface paths {
                             endsOn: string;
                             isCurrent: boolean;
                             /** Format: date-time */
-                            resultsClearedAt: string | null;
+                            resultsDueSince: string | null;
                         };
                     };
                 };
@@ -9967,6 +9967,7 @@ export interface paths {
                     learningAreaId?: string;
                     streamId?: string;
                     publishedOnly?: string;
+                    voided?: string;
                 };
                 header?: never;
                 path?: never;
@@ -9999,6 +10000,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                         }[];
                     };
                 };
@@ -10092,6 +10095,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                             scores: {
                                 /** Format: uuid */
                                 id: string;
@@ -10256,6 +10261,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                             scores: {
                                 /** Format: uuid */
                                 id: string;
@@ -10373,6 +10380,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                             scores: {
                                 /** Format: uuid */
                                 id: string;
@@ -10430,7 +10439,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description The assessment is published; unpublish it before changing it */
+                /** @description The assessment is published or removed; undo that before changing it */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10490,6 +10499,8 @@ export interface paths {
          * @description The whole grid in one request, in one transaction. Thirty pupils through thirty requests is what makes a marks screen miserable, and a half-saved grid is worse than a failed one.
          *
          *     Re-submitting replaces what was there, because correcting a mistyped mark is the normal case. An absent pupil carries no mark and no level — an absence is not a zero, and storing it as one drags a mean down for a paper the child never sat.
+         *
+         *     With `was` on an entry, a mark or comment that somebody else has changed since refuses the whole grid, so that no one's work is replaced unseen.
          */
         put: {
             parameters: {
@@ -10515,6 +10526,13 @@ export interface paths {
                             /** @default false */
                             isAbsent?: boolean;
                             comment?: string;
+                            was?: {
+                                rawScore: number | null;
+                                /** @enum {string|null} */
+                                level: "below_expectation" | "approaching" | "meeting" | "exceeding" | null;
+                                isAbsent: boolean;
+                                comment?: string | null;
+                            };
                         }[];
                     };
                 };
@@ -10565,7 +10583,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description The assessment is published; unpublish it before changing marks */
+                /** @description The assessment is published or removed, or somebody else changed one of these marks */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10668,6 +10686,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                             scores: {
                                 /** Format: uuid */
                                 id: string;
@@ -10725,7 +10745,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Already published */
+                /** @description Already published, or removed */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10790,6 +10810,8 @@ export interface paths {
                             createdBy: string | null;
                             /** Format: date-time */
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
                             scores: {
                                 /** Format: uuid */
                                 id: string;
@@ -10848,6 +10870,257 @@ export interface paths {
                     };
                 };
                 /** @description Not published */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove one that was set up by mistake
+         * @description Takes it off the lists, and nobody can mark or publish it any more. It is not deleted, and its marks stay with it, so `restore` puts it back. One that is published has to be unpublished first.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            schoolId: string;
+                            /** Format: uuid */
+                            termId: string;
+                            /** Format: uuid */
+                            learningAreaId: string;
+                            /** Format: uuid */
+                            streamId: string | null;
+                            title: string;
+                            kind: string;
+                            maxScore: number | null;
+                            weight: string | null;
+                            administeredOn: string | null;
+                            createdBy: string | null;
+                            /** Format: date-time */
+                            publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
+                            scores: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                schoolId: string;
+                                /** Format: uuid */
+                                assessmentId: string;
+                                /** Format: uuid */
+                                enrollmentId: string;
+                                /** Format: uuid */
+                                competencyId: string | null;
+                                rawScore: string | null;
+                                /** @enum {string|null} */
+                                level: "below_expectation" | "approaching" | "meeting" | "exceeding" | null;
+                                isAbsent: boolean;
+                                comment: string | null;
+                                enteredBy: string | null;
+                                /** Format: date-time */
+                                enteredAt: string;
+                            }[];
+                            isPublished: boolean;
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Published, or removed already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessments/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put back an assessment that was removed */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Back on the lists, with its marks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            schoolId: string;
+                            /** Format: uuid */
+                            termId: string;
+                            /** Format: uuid */
+                            learningAreaId: string;
+                            /** Format: uuid */
+                            streamId: string | null;
+                            title: string;
+                            kind: string;
+                            maxScore: number | null;
+                            weight: string | null;
+                            administeredOn: string | null;
+                            createdBy: string | null;
+                            /** Format: date-time */
+                            publishedAt: string | null;
+                            /** Format: date-time */
+                            voidedAt: string | null;
+                            scores: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                schoolId: string;
+                                /** Format: uuid */
+                                assessmentId: string;
+                                /** Format: uuid */
+                                enrollmentId: string;
+                                /** Format: uuid */
+                                competencyId: string | null;
+                                rawScore: string | null;
+                                /** @enum {string|null} */
+                                level: "below_expectation" | "approaching" | "meeting" | "exceeding" | null;
+                                isAbsent: boolean;
+                                comment: string | null;
+                                enteredBy: string | null;
+                                /** Format: date-time */
+                                enteredAt: string;
+                            }[];
+                            isPublished: boolean;
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role, or school suspended */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address, or no such record in it */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description It was not removed */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11518,6 +11791,8 @@ export interface paths {
         /**
          * Write the comments and attendance on a report card
          * @description Until it is released. The results on it are frozen already and stay so; these are what people write on it afterwards. A class teacher writes on their own class's cards, and only an administrator writes the head's comment.
+         *
+         *     With `was`, what somebody else has written since is not replaced.
          */
         patch: {
             parameters: {
@@ -11536,6 +11811,12 @@ export interface paths {
                         headComment?: string | null;
                         attendancePresent?: number | null;
                         attendanceTotal?: number | null;
+                        was?: {
+                            classTeacherComment?: string | null;
+                            headComment?: string | null;
+                            attendancePresent?: number | null;
+                            attendanceTotal?: number | null;
+                        };
                     };
                 };
             };
@@ -11605,7 +11886,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Released already */
+                /** @description Released already, or somebody else wrote there */
                 409: {
                     headers: {
                         [name: string]: unknown;

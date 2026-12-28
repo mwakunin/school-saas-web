@@ -41,14 +41,15 @@ export const cardsIn = (termId: string, of: { streamId: string } | { enrollmentI
 });
 
 /**
- * Whether results of a term are missing because marking was opened again. Until
- * they are worked out again, no card is made and none goes to the parents.
+ * Whether marking was finished or opened again after a term's results were
+ * worked out. Until that is done again, no card is made and none goes to the
+ * parents, because it would leave something out.
  */
-export const resultsMissing = ({ id, academicYearId }: Term) => queryOptions({
-  queryKey: [...CARDS, id, "missing"],
+export const resultsDue = ({ id, academicYearId }: Term) => queryOptions({
+  queryKey: [...CARDS, id, "due"],
   queryFn: async () => {
     const terms = await answer(api.GET("/terms", { params: { query: { academicYearId } } }));
-    return terms.some(term => term.id === id && term.resultsClearedAt !== null);
+    return terms.some(term => term.id === id && term.resultsDueSince !== null);
   },
   staleTime: 0,
 });
@@ -80,6 +81,14 @@ export function savedRemark(card: ReportCard, remark: Remark): string {
     case "head": return card.headComment ?? "";
   }
 }
+
+/** All that is written on some cards, by the boxes it is typed in. */
+export const savedRemarks = (cards: ReportCard[]): Record<string, string> => ({
+  [OPEN]: daysOpen(cards),
+  ...Object.fromEntries(cards.flatMap(card => (["days", "teacher", "head"] as const).map(remark => [remarkOf(card, remark), savedRemark(card, remark)]))),
+});
+/** The same as `tidyRemark`, for any of those boxes. */
+export const tidyBox = (box: string, text: string) => tidyRemark(box === OPEN || box.endsWith(":days") ? "days" : "teacher", text);
 
 /** The days the school was open, as most of a class's cards have it. */
 export function daysOpen(cards: Pick<ReportCard, "attendanceTotal">[]): string {
@@ -136,6 +145,10 @@ export function changesTo(card: ReportCard, typed: Record<string, string>, commo
   }
   return Object.keys(changes).length > 0 ? changes : null;
 }
+
+/** What the card on this page says there now, so that the API can say when somebody else has changed it since. */
+export const wasOn = (card: ReportCard, changes: Remarks): Remarks["was"] =>
+  Object.fromEntries((Object.keys(changes) as (keyof NonNullable<Remarks["was"]>)[]).map(key => [key, card[key]]));
 
 /** What is typed and not on the cards yet, once they have been asked for again. */
 export function stillTyped(typed: Record<string, string>, now: ReportCard[]): Record<string, string> {

@@ -13,7 +13,7 @@ import { Alert } from "@/components/ui/alert";
 import { counted } from "@/lib/counted";
 import { rollOf } from "@/lib/marks";
 import { useIsHead, useMe } from "@/lib/me";
-import { cardsIn, classFile, resultsMissing } from "@/lib/report-cards";
+import { cardsIn, classFile, resultsDue } from "@/lib/report-cards";
 import { classesIn, ownClass, type SchoolClass, type SchoolShape, type Term } from "@/lib/school";
 import { useKept } from "@/lib/use-kept";
 
@@ -55,10 +55,10 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
   const head = useIsHead();
   const roll = useQuery(rollOf(of.id, term.id));
   const cards = useQuery(cardsIn(term.id, { streamId: of.id }));
-  const missing = useQuery({ ...resultsMissing(term), enabled: head });
+  const due = useQuery({ ...resultsDue(term), enabled: head });
 
-  if (!roll.data || !cards.data || (head && missing.data === undefined))
-    return <Waiting query={!roll.data ? roll : !cards.data ? cards : missing} />;
+  if (!roll.data || !cards.data || (head && due.data === undefined))
+    return <Waiting query={!roll.data ? roll : !cards.data ? cards : due} />;
   if (roll.data.length === 0)
     return <p role="status">{`Nobody was in ${of.name} in ${term.name}.`}</p>;
 
@@ -71,11 +71,11 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
   const waiting = rows.filter(({ card }) => !card.releasedAt);
   const released = rows.filter(({ card }) => card.releasedAt);
   const outdated = waiting.filter(({ card }) => card.isOutdated);
-  const held = head && missing.data === true && without.length + waiting.length > 0;
+  const held = head && due.data === true && without.length + waiting.length > 0;
 
   return (
     <>
-      <Stale query={head ? [cards, roll, missing] : [cards, roll]} />
+      <Stale query={head ? [cards, roll, due] : [cards, roll]} />
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p role="status">
           {rows.length === 0
@@ -88,7 +88,7 @@ function InClass({ term, of }: { term: Term; of: SchoolClass }) {
 
       {held && (
         <Alert variant="problem">
-          {`Marking was opened again, so some results of ${term.name} are missing. Work them out again under `}
+          {`Marking was finished or opened again after the results of ${term.name} were worked out. Work them out again under `}
           <TextLink href={`/results?term=${term.id}&class=${of.id}`}>Results</TextLink>
           {" before you make report cards or let the parents see them."}
         </Alert>

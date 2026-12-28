@@ -9,7 +9,7 @@ import { assessmentsOf, type OnRoll, satIn } from "@/lib/marks";
 import { oneByOne, type Refused } from "@/lib/one-by-one";
 import { fullName } from "@/lib/register";
 import { useCardsChanged } from "@/lib/report-cards";
-import { finishedSince, resultsIn } from "@/lib/results";
+import { resultsIn } from "@/lib/results";
 import type { SchoolClass, Term } from "@/lib/school";
 
 import { FormCard } from "../form-card";
@@ -92,7 +92,6 @@ export function MakeCards({ term, of, without, outdated, held }: {
 
   const sat = satIn(of, assessments.data, all.data);
   const marking = sat.filter(one => !one.publishedAt).length;
-  const since = finishedSince(results.data, sat).length;
 
   return (
     <>
@@ -122,13 +121,6 @@ export function MakeCards({ term, of, without, outdated, held }: {
                 <strong>From then on it never changes.</strong>
               </p>
               {again.length > 0 && <p>What is written on the ones made already stays on them.</p>}
-              {since > 0 && (
-                <Alert variant="problem">
-                  {`${counted(since, "assessment was", "assessments were")} finished after the results were worked out, so ${since === 1 ? "it is" : "they are"} not in them. Work them out again first, under `}
-                  {results_}
-                  .
-                </Alert>
-              )}
               {marking > 0 && (
                 <Alert>
                   {`${counted(marking, "assessment is", "assessments are")} still being marked, and would not be on the report cards. See `}

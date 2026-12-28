@@ -19,7 +19,7 @@ export const term = (number: number, over: object = {}) => ({
   startsOn: `2026-0${number * 4 - 3}-05`,
   endsOn: `2026-0${number * 4 - 3}-28`,
   isCurrent: number === 1,
-  resultsClearedAt: null,
+  resultsDueSince: null,
   ...over,
 });
 

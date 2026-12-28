@@ -137,7 +137,6 @@ it("makes the cards of those with results, and says who was refused and who has 
   expect(await screen.findByText(/No results, so no report card: Chebet Rono/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Make 2 report cards" }));
   expect(screen.getByText(/can be made again when a mark is put right/)).toBeTruthy();
-  expect(screen.getByText(/1 assessment was finished after the results were worked out/)).toBeTruthy();
   expect(screen.getByText(/1 assessment is still being marked/)).toBeTruthy();
   expect(calls.some(call => call.to.startsWith("POST"))).toBe(false);
 
@@ -205,37 +204,37 @@ it("tells the class teacher that the head has to make it again", async () => {
   expect(box("Class teacher’s comment, Amina Hassan")).toBeTruthy();
 });
 
-it("makes and gives out nothing while results are missing", async () => {
-  let resultsClearedAt: string | null = "2026-03-22T08:00:00Z";
+it("makes and gives out nothing until the results are worked out again", async () => {
+  let resultsDueSince: string | null = "2026-03-22T08:00:00Z";
   fakeApi({
     ...base,
-    "GET /terms": () => list([term(1, { resultsClearedAt }), term(2)]),
+    "GET /terms": () => list([term(1, { resultsDueSince }), term(2)]),
     "GET /report-cards": list([card("a"), card("b", { isOutdated: true })]),
   });
   const { user } = show(<Leavable><ReportCards /></Leavable>);
-  expect(await screen.findByText(/some results of Term 1, 2026 are missing\. Work them out again under/)).toBeTruthy();
+  expect(await screen.findByText(/finished or opened again after the results of Term 1, 2026 were worked out\. Work them out again under/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Make/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Let the parents see them" })).toBeNull();
   // Writing on them goes on.
   expect(box("Head’s comment, Amina Hassan")).toBeTruthy();
 
-  resultsClearedAt = null;
+  resultsDueSince = null;
   await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
   await user.click(screen.getByRole("button", { name: "Come back" }));
   expect(await screen.findByRole("button", { name: "Make 1 report card again" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Let the parents see them" })).toBeTruthy();
-  expect(screen.queryByText(/are missing/)).toBeNull();
+  expect(screen.queryByText(/Work them out again/)).toBeNull();
 });
 
 it("says what came of making the cards although marking is opened again meanwhile", async () => {
-  let resultsClearedAt: string | null = null;
+  let resultsDueSince: string | null = null;
   fakeApi({
     ...base,
-    "GET /terms": () => list([term(1, { resultsClearedAt })]),
+    "GET /terms": () => list([term(1, { resultsDueSince })]),
     "POST /report-cards/finalise": ({ body }) => {
       if ((body as { enrollmentId: string }).enrollmentId === "e-b")
         return "nothing";
-      resultsClearedAt = "2026-03-22T08:00:00Z";
+      resultsDueSince = "2026-03-22T08:00:00Z";
       return { status: 422, body: { message: "Some results are missing" } };
     },
   });
@@ -249,9 +248,9 @@ it("says what came of making the cards although marking is opened again meanwhil
 });
 
 it("gives out only what the head was shown, and asks afresh once any of it has changed", async () => {
-  let resultsClearedAt: string | null = null;
+  let resultsDueSince: string | null = null;
   let cards = [card("a"), card("b"), card("c", { isOutdated: true })];
-  fakeApi({ ...base, "GET /terms": () => list([term(1, { resultsClearedAt })]), "GET /report-cards": () => list(cards) });
+  fakeApi({ ...base, "GET /terms": () => list([term(1, { resultsDueSince })]), "GET /report-cards": () => list(cards) });
   const { user } = show(<ReportCards />);
   const ticks = () => screen.getAllByRole<HTMLInputElement>("checkbox").map(one => `${one.labels![0]!.textContent} ${one.checked}`);
   await user.click(await screen.findByRole("button", { name: "Let the parents see them" }));
@@ -264,12 +263,12 @@ it("gives out only what the head was shown, and asks afresh once any of it has c
   expect(ticks()).toEqual(["Amina Hassan true", "Brian Otieno false"]);
 
   // Then marking is opened again, and the results are worked out.
-  resultsClearedAt = "2026-03-22T08:00:00Z";
+  resultsDueSince = "2026-03-22T08:00:00Z";
   comeBackLater(60_000);
   expect(await screen.findByText(/changed while this was open/)).toBeTruthy();
-  resultsClearedAt = null;
+  resultsDueSince = null;
   comeBackLater(60_000);
-  await waitFor(() => expect(screen.queryByText(/some results of Term 1, 2026 are missing/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Work them out again/)).toBeNull());
   expect(screen.queryByRole("button", { name: /^Give the parents/ })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Go back" }));
   await user.click(screen.getByRole("button", { name: "Let the parents see them" }));
@@ -340,7 +339,12 @@ it("has the class teacher write the days and their comment, and keeps them until
   fails = false;
   await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
   expect(await screen.findByText("Saved.")).toBeTruthy();
-  expect(calls.findLast(call => call.to === PATCH("a"))?.body).toEqual({ classTeacherComment: "Reads well.", attendancePresent: 58, attendanceTotal: 62 });
+  expect(calls.findLast(call => call.to === PATCH("a"))?.body).toEqual({
+    classTeacherComment: "Reads well.",
+    attendancePresent: 58,
+    attendanceTotal: 62,
+    was: { classTeacherComment: null, attendancePresent: null, attendanceTotal: null },
+  });
   expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
   expect(Object.keys(localStorage).filter(key => key.startsWith("draft:"))).toEqual([]);
 });
@@ -376,7 +380,72 @@ it("sends one save at a time, and says so when the browser does not keep what is
   await user.click(await screen.findByRole("button", { name: "Save 1 report card" }));
   await act(async () => arrive());
   expect(await screen.findByText("Saved.")).toBeTruthy();
-  expect(calls.filter(call => call.to === PATCH("a")).map(call => call.body)).toEqual([{ headComment: "Well" }, { headComment: "Well done" }]);
+  expect(calls.filter(call => call.to === PATCH("a")).map(call => call.body)).toEqual([{ headComment: "Well", was: { headComment: null } }, { headComment: "Well done", was: { headComment: "Well" } }]);
+});
+
+it("shows both when somebody else writes in a box that was typed in", async () => {
+  let cards = [card("a", { attendancePresent: 58, attendanceTotal: 62 }), card("b")];
+  const calls = fakeApi({
+    ...base,
+    "GET /report-cards": () => list(cards),
+    [PATCH("a")]: ({ body }) => {
+      cards = [{ ...cards[0]!, ...body as object }, cards[1]!];
+      return { status: 200, body: cards[0] };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.type(await screen.findByLabelText("Class teacher’s comment, Amina Hassan"), "Reads well.");
+  await user.type(box("Head’s comment, Amina Hassan"), "Well done.");
+  await user.clear(box("Days the school was open this term"));
+  await user.type(box("Days the school was open this term"), "61");
+
+  cards = [{ ...cards[0]!, classTeacherComment: "Reads very well.", attendanceTotal: 60 }, cards[1]!];
+  comeBackLater();
+  expect(await screen.findByText("Changed to “Reads very well.” since you began.")).toBeTruthy();
+  expect(screen.getByText("Changed to “60” since you began.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(screen.getByText("Something needs putting right first.")).toBeTruthy();
+  expect(document.activeElement).toBe(box("Days the school was open this term"));
+  expect(calls.some(call => call.to === PATCH("a"))).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: spoken("Keep mine for the days the school was open") }));
+  await user.click(screen.getByRole("button", { name: spoken("Use that for Class teacher’s comment, Amina Hassan") }));
+  expect(box("Class teacher’s comment, Amina Hassan").value).toBe("Reads very well.");
+  expect(document.activeElement).toBe(box("Class teacher’s comment, Amina Hassan"));
+  await user.click(screen.getByRole("button", { name: "Save 1 report card" }));
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(calls.find(call => call.to === PATCH("a"))?.body).toEqual({
+    headComment: "Well done.",
+    attendancePresent: 58,
+    attendanceTotal: 61,
+    was: { headComment: null, attendancePresent: 58, attendanceTotal: 60 },
+  });
+  expect(screen.queryByText(/since you began/)).toBeNull();
+  expect(Object.keys(localStorage).filter(key => key.startsWith("draft:"))).toEqual([]);
+});
+
+it("says which card somebody else was quicker on, and shows what they wrote", async () => {
+  let cards = [card("a"), card("b")];
+  fakeApi({
+    ...base,
+    "GET /report-cards": () => list(cards),
+    [PATCH("a")]: () => {
+      cards = [{ ...cards[0]!, headComment: "Promoted." }, cards[1]!];
+      return { status: 409, body: { message: "Somebody else wrote on this report card since you opened it." } };
+    },
+    [PATCH("b")]: ({ body }) => {
+      cards = [cards[0]!, { ...cards[1]!, headComment: (body as { headComment: string }).headComment }];
+      return { status: 200, body: cards[1] };
+    },
+  });
+  const { user } = show(<ReportCards />);
+  await user.type(await screen.findByLabelText("Head’s comment, Amina Hassan"), "Well done.");
+  await user.type(box("Head’s comment, Brian Otieno"), "Good.");
+  await user.click(screen.getByRole("button", { name: "Save 2 report cards" }));
+  expect(await screen.findByText("Changed to “Promoted.” since you began.")).toBeTruthy();
+  expect(screen.getByText(/1 report card is not done/)).toBeTruthy();
+  expect(box("Head’s comment, Amina Hassan").value).toBe("Well done.");
+  expect(screen.getAllByText(/since you began/)).toHaveLength(1);
 });
 
 it("gives a teacher of another class the cards to read and print, and nothing to write", async () => {

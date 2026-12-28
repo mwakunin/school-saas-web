@@ -21,14 +21,18 @@ import {
   remarkOf,
   type ReportCard,
   savedRemark,
+  savedRemarks,
   stillTyped,
+  tidyBox,
   tidyRemark,
   useCardsChanged,
+  wasOn,
 } from "@/lib/report-cards";
 import type { SchoolClass, Term } from "@/lib/school";
-import { useDraft } from "@/lib/use-draft";
+import { useWatchedDraft } from "@/lib/use-draft";
 import { cn } from "@/lib/utils";
 
+import { Crossed, crossedId } from "../crossed";
 import { FIELD, TextField } from "../field";
 import { SaveProblem } from "../page-states";
 import { Refusals } from "../refusals";
@@ -53,7 +57,9 @@ export function Remarks({ term, of, rows, head, held }: {
   const userId = useMe().data?.userId ?? "";
   const client = useQueryClient();
   const refresh = useCardsChanged();
-  const [typed, change, kept] = useDraft(`cards:${userId}:${term.id}:${of.id}`);
+  const saved = savedRemarks(rows.map(({ card }) => card));
+  const draft = useWatchedDraft(`cards:${userId}:${term.id}:${of.id}`, saved, tidyBox);
+  const { typed, change, kept } = draft;
   const [count, setCount] = useState(0);
   /** The cards that were ready when the head opened the form to give them out, by their ids. */
   const [offered, setOffered] = useState<ReadonlySet<string> | null>(null);
@@ -68,26 +74,34 @@ export function Remarks({ term, of, rows, head, held }: {
   const waiting = rows.flatMap(row => changesTo(row.card, typed, common) ?? []).length;
   const openWrong = openProblem(open, rows.some(({ card }) => shown(card, "days").trim()));
   const daysWrong = (card: ReportCard) => daysProblem(shown(card, "days"), openFor(card, typed, common));
-  const wrong = rows.filter(({ card }) => daysWrong(card)).length + Number(Boolean(openWrong));
+  const crossed = Object.keys(saved).filter(box => draft.crossed.has(box));
+  const wrong = rows.filter(({ card }) => daysWrong(card)).length + Number(Boolean(openWrong)) + crossed.length;
 
   const save = useMutation({
-    mutationFn: (changed: Row[]) => oneByOne(
+    mutationFn: ({ changed }: { changed: Row[]; sent: typeof typed }) => oneByOne(
       changed,
-      ({ card }) => answer(api.PATCH("/report-cards/{id}", { params: { path: { id: card.id } }, body: changesTo(card, typed, common)! })),
+      ({ card }) => {
+        const changes = changesTo(card, typed, common)!;
+        return answer(api.PATCH("/report-cards/{id}", { params: { path: { id: card.id } }, body: { ...changes, was: wasOn(card, changes) } }));
+      },
       (count, refused) => {
         setCount(count);
         setRefused(refused);
       },
     ),
-    onSuccess: async () => {
-      await refresh();
-      const now = client.getQueryData(cardsIn(term.id, { streamId: of.id }).queryKey);
-      // What reached the school is let go of. Anything typed since then stays.
-      if (now)
-        change(old => stillTyped(old, now));
-    },
-    onError: () => void refresh(),
+    onSuccess: (_done, { sent }) => settle(sent),
+    onError: (_error, { sent }) => void settle(sent),
   });
+
+  /** What reached the school is let go of. Anything typed since then stays. */
+  const settle = async (sent: typeof typed) => {
+    await refresh();
+    const now = client.getQueryData(cardsIn(term.id, { streamId: of.id }).queryKey);
+    if (now) {
+      draft.arrived(sent, savedRemarks(now.filter(card => !card.releasedAt)));
+      change(old => stillTyped(old, now));
+    }
+  };
 
   const put = (box: string, text: string) => {
     // One save at a time: a second could arrive before the first, which would then undo it.
@@ -95,6 +109,23 @@ export function Remarks({ term, of, rows, head, held }: {
       save.reset();
     change(old => ({ ...old, [box]: text }));
   };
+
+  /** Beside a box that says something else now than when somebody began to type in it. */
+  const both = (box: string, of: string) => crossed.includes(box) && (
+    <Crossed
+      field={box}
+      of={of}
+      theirs={saved[box]!}
+      onTake={() => {
+        save.reset();
+        draft.takeTheirs(box);
+      }}
+      onKeep={() => {
+        save.reset();
+        draft.keepMine(box);
+      }}
+    />
+  );
 
   /** Down a column of days, as they are copied from a register. */
   const move = (event: KeyboardEvent<HTMLInputElement>, row: number) => {
@@ -150,7 +181,10 @@ export function Remarks({ term, of, rows, head, held }: {
         value={open}
         onChange={event => put(OPEN, event.target.value)}
         problem={openWrong}
+        id={OPEN}
+        problemId={crossed.includes(OPEN) && crossedId(OPEN)}
       />
+      {both(OPEN, "the days the school was open")}
 
       <div>
         <div aria-hidden className={cn("hidden border-b-2 border-foreground py-2 font-semibold", COLUMNS)}>
@@ -165,7 +199,10 @@ export function Remarks({ term, of, rows, head, held }: {
               "aria-label": `${LABELS[remark]}, ${name}`,
               "value": shown(card, remark),
               "className": cn(FIELD, tidyRemark(remark, shown(card, remark)) !== savedRemark(card, remark) && "bg-slip"),
+              "id": remarkOf(card, remark),
+              ...(crossed.includes(remarkOf(card, remark)) && { "aria-invalid": true, "aria-describedby": crossedId(remarkOf(card, remark)) }),
             });
+            const beside = (remark: Remark) => both(remarkOf(card, remark), `${LABELS[remark]}, ${name}`);
             const why = daysWrong(card);
             return (
               <li key={card.id} className={cn("space-y-3 border-b border-border py-3 md:space-y-0", COLUMNS)}>
@@ -186,23 +223,25 @@ export function Remarks({ term, of, rows, head, held }: {
                     inputMode="numeric"
                     enterKeyHint="next"
                     autoComplete="off"
-                    aria-invalid={why ? true : undefined}
-                    aria-describedby={why ? `days-${card.id}` : undefined}
+                    {...(why && { "aria-invalid": true, "aria-describedby": `days-${card.id}` })}
                     className={cn(box("days").className, "max-w-24 text-right")}
                     onChange={event => put(remarkOf(card, "days"), event.target.value)}
                     onKeyDown={event => move(event, at)}
                   />
                   {why && <p id={`days-${card.id}`} className="font-semibold text-owed">{`${why}.`}</p>}
+                  {beside("days")}
                 </div>
                 <div>
                   <Above>{LABELS.teacher}</Above>
                   <textarea {...box("teacher")} rows={3} maxLength={2000} onChange={event => put(remarkOf(card, "teacher"), event.target.value)} />
+                  {beside("teacher")}
                 </div>
                 <div>
                   {(head || card.headComment) && <Above>{LABELS.head}</Above>}
                   {head
                     ? <textarea {...box("head")} rows={3} maxLength={2000} onChange={event => put(remarkOf(card, "head"), event.target.value)} />
                     : <p>{card.headComment ?? <span className="text-muted-foreground max-md:hidden">None yet</span>}</p>}
+                  {head && beside("head")}
                 </div>
               </li>
             );
@@ -219,7 +258,7 @@ export function Remarks({ term, of, rows, head, held }: {
             {waiting > 0 || save.isPending
               ? (
                   <Button
-                    busy={save.isPending && `Saving ${Math.min(count + 1, save.variables.length)} of ${save.variables.length}…`}
+                    busy={save.isPending && `Saving ${Math.min(count + 1, save.variables.changed.length)} of ${save.variables.changed.length}…`}
                     onClick={() => {
                       if (wrong > 0) {
                         sheet.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
@@ -227,7 +266,7 @@ export function Remarks({ term, of, rows, head, held }: {
                       }
                       setCount(0);
                       setRefused([]);
-                      save.mutate(rows.filter(({ card }) => changesTo(card, typed, common)));
+                      save.mutate({ changed: rows.filter(({ card }) => changesTo(card, typed, common)), sent: typed });
                     }}
                   >
                     {`Save ${counted(waiting, "report card", "report cards")}`}
