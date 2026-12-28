@@ -28,6 +28,30 @@ it("does not say nothing has happened while it is still looking", async () => {
   expect(await screen.findByText("Changed the paybill")).toBeTruthy();
 });
 
+it("does not show one page as another while that one loads", async () => {
+  window.history.replaceState(null, "", "/history");
+  const next = Promise.withResolvers<void>();
+  const line = (id: string, summary: string) => ({ id, summary, pupil: null, actorName: "Grace Njeri", at: "2026-03-20T08:00:00Z" });
+  fakeApi({
+    ...signedIn("admin"),
+    "GET /audit-log": async ({ query }) => {
+      if (query.offset === "0")
+        return log(60, line("one", "Changed the paybill"));
+      await next.promise;
+      return log(60, line("two", "Reversed a payment"));
+    },
+  });
+  const { user } = show(<History />);
+  await screen.findByText("Changed the paybill");
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("Changed the paybill")).toBeNull();
+  expect(screen.queryByText(/ of 60$/)).toBeNull();
+  next.resolve();
+  expect(await screen.findByText("Reversed a payment")).toBeTruthy();
+  expect(screen.getByText("51 to 60 of 60")).toBeTruthy();
+});
+
 it("says when the page asked for is past the end", async () => {
   window.history.replaceState(null, "", "/history?from=200");
   fakeApi({ ...signedIn("admin"), "GET /audit-log": log(60) });

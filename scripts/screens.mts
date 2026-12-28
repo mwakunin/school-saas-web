@@ -102,6 +102,7 @@ const SCREENS: Screen[] = [
       await page.getByRole("button", { name: /^Send \d+/ }).waitFor();
     },
   },
+  { name: "reminders-sent", path: "/reminders/sent", ready: /What became of them|has not sent any texts/ },
   { name: "fees", path: "/fees", ready: /Raise the bills/ },
   { name: "fees-grade", path: "/fees", ready: /Raise the bills/, then: page => open(page, page.locator("tbody a").first(), /on every bill/) },
   {

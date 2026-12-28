@@ -52,27 +52,31 @@ export default function History() {
           ? <p>Nothing of this kind has happened yet.</p>
           : (
               <>
-                <Table caption="What was done, newest first">
-                  <TableHead>
-                    <Th>What was done</Th>
-                    <Th from="sm">By</Th>
-                    <Th from="sm">When</Th>
-                  </TableHead>
-                  <tbody>
-                    {log.data.entries.map(({ id, summary, pupil, actorName, at }) => (
-                      <Tr key={id}>
-                        <RowName className="break-words">
-                          {summary}
-                          {pupil && <TextLink href={`/pupils/${pupil.id}`} className="block w-fit">{`${pupil.name}, ${pupil.admissionNumber}`}</TextLink>}
-                          <span className="block text-base text-muted-foreground sm:hidden">{`${actorName ?? "The system"}, ${atTime(at)}`}</span>
-                        </RowName>
-                        <Td from="sm">{actorName ?? "The system"}</Td>
-                        <Td from="sm" className="whitespace-nowrap">{atTime(at)}</Td>
-                      </Tr>
-                    ))}
-                  </tbody>
-                </Table>
-                <Pages of={log.data.total} each={EACH} offset={offset} onGo={next => setFrom(next ? String(next) : "")} />
+                {log.isPlaceholderData
+                  ? <Waiting query={log} />
+                  : (
+                    <Table caption="What was done, newest first">
+                      <TableHead>
+                        <Th>What was done</Th>
+                        <Th from="sm">By</Th>
+                        <Th from="sm">When</Th>
+                      </TableHead>
+                      <tbody>
+                        {log.data.entries.map(({ id, summary, pupil, actorName, at }) => (
+                          <Tr key={id}>
+                            <RowName className="break-words">
+                              {summary}
+                              {pupil && <TextLink href={`/pupils/${pupil.id}`} className="block w-fit">{`${pupil.name}, ${pupil.admissionNumber}`}</TextLink>}
+                              <span className="block text-base text-muted-foreground sm:hidden">{`${actorName ?? "The system"}, ${atTime(at)}`}</span>
+                            </RowName>
+                            <Td from="sm">{actorName ?? "The system"}</Td>
+                            <Td from="sm" className="whitespace-nowrap">{atTime(at)}</Td>
+                          </Tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                    )}
+                <Pages of={log.data.total} each={EACH} offset={offset} loading={log.isPlaceholderData} onGo={next => setFrom(next ? String(next) : "")} />
               </>
             )}
     </>

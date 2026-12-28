@@ -31,6 +31,23 @@ export function problemWith(words: string): string | null {
     : words.length > 400 ? "Keep it under 400 letters." : null;
 }
 
+type Batch = paths["/sms/batches"]["get"]["responses"][200]["content"]["application/json"]["batches"][number];
+
+/** What a batch of texts was about. */
+export const ABOUT: Record<Batch["kind"], string> = {
+  fees: "Fee reminders",
+  results: "Report cards",
+  announcement: "Announcement",
+};
+
+/** What became of a batch, in numbers of texts. */
+export function cameOf(byStatus: Batch["byStatus"], total: number) {
+  const left = (byStatus.queued ?? 0) + (byStatus.sending ?? 0);
+  const lost = (byStatus.failed ?? 0) + (byStatus.rejected ?? 0);
+  const unknown = byStatus.unknown ?? 0;
+  return { left, lost, unknown, went: total - left - lost - unknown };
+}
+
 /** What each state of a text means to somebody asking "did they get it?" */
 export const TEXT_STATUS: Record<string, string> = {
   queued: "Waiting to go",

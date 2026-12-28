@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { answer, NoAnswer } from "@/lib/api/answer";
+import { answer, asksFirst, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { atTime } from "@/lib/dates";
 import { kes } from "@/lib/money";
@@ -54,11 +54,11 @@ export function Slip({ transaction, onDone }: {
   };
 
   const match = useMutation({
-    mutationFn: (pupil: Picked) => answer(api.POST("/mpesa/transactions/{id}/allocate", {
+    mutationFn: ({ pupil, notTheSameAs }: { pupil: Picked; notTheSameAs?: string[] }) => answer(api.POST("/mpesa/transactions/{id}/allocate", {
       params: { path: { id: transaction.id } },
-      body: { studentId: pupil.id },
+      body: { studentId: pupil.id, notTheSameAs },
     })),
-    onSuccess: async (_, pupil) => {
+    onSuccess: async (_, { pupil }) => {
       onDone({ text: `${kes(transaction.amountCents)} is on ${pupil.name}'s account.`, pupilId: pupil.id });
       await refresh();
     },
@@ -77,6 +77,7 @@ export function Slip({ transaction, onDone }: {
     onError: recheck,
   });
 
+  const question = asksFirst(match.error) ? match.error : null;
   const from = [transaction.payerName, phone(transaction.msisdn)].filter(Boolean).join(", ");
 
   return (
@@ -92,6 +93,7 @@ export function Slip({ transaction, onDone }: {
       </div>
 
       <div className="space-y-3 pt-4 md:pl-6 md:pt-2">
+        {transaction.statusReason && !question && <Alert>{transaction.statusReason}</Alert>}
         {transaction.suggestions.length > 0
           ? (
               <ul className="divide-y divide-border">
@@ -106,9 +108,9 @@ export function Slip({ transaction, onDone }: {
                       </p>
                     </div>
                     <Button
-                      onClick={() => match.mutate({ id: pupil.studentId, name: pupil.name, admissionNumber: pupil.admissionNumber })}
+                      onClick={() => match.mutate({ pupil: { id: pupil.studentId, name: pupil.name, admissionNumber: pupil.admissionNumber } })}
                       disabled={match.isPending}
-                      busy={match.isPending && match.variables.id === pupil.studentId && "Matching…"}
+                      busy={match.isPending && match.variables.pupil.id === pupil.studentId && "Matching…"}
                     >
                       {`Match to ${pupil.name.split(" ")[0]}`}
                     </Button>
@@ -129,10 +131,18 @@ export function Slip({ transaction, onDone }: {
                 There was no answer, so this payment may already be matched. You can press again: it cannot be matched twice.
               </Alert>
             )
-          : <Problem error={match.error ?? null} />}
+          : question
+            ? (
+                <Alert variant="problem" role="alert" className="space-y-3">
+                  <p>{question.message}</p>
+                  <p>{`If it is the same money, set this one aside. If it is another payment, match it to ${match.variables!.pupil.name} as well.`}</p>
+                  <Button variant="plain" onClick={() => match.mutate({ ...match.variables!, notTheSameAs: [...question.lookalikes] })}>Match it as well</Button>
+                </Alert>
+              )
+            : <Problem error={match.error} />}
 
         {other
-          ? <PupilPicker label="Find the pupil" action="Match to" busy={match.isPending} onPick={pupil => match.mutate(pupil)} />
+          ? <PupilPicker label="Find the pupil" action="Match to" busy={match.isPending} onPick={pupil => match.mutate({ pupil })} />
           : settingAside
             ? (
                 <ReasonForm

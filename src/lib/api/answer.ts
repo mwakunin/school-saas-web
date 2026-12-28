@@ -4,6 +4,8 @@ export class Refusal extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    /** The payments that this one looks like, when it asks whether it is another. */
+    readonly lookalikes: readonly string[] = [],
   ) {
     super(message);
     this.name = "Refusal";
@@ -72,7 +74,7 @@ export function refusalFrom(status: number, body: unknown): Refusal | NoAnswer {
     message?: string;
     code?: string;
     requestId?: string;
-    error?: { issues?: { message: string }[] };
+    error?: { issues?: { message: string; params?: { paymentIds?: string[] } }[] };
   };
 
   if (status >= 500) {
@@ -85,13 +87,20 @@ export function refusalFrom(status: number, body: unknown): Refusal | NoAnswer {
 
   const issues = [...new Set(error?.issues?.map(issue => issue.message))];
   if (issues.length > 0)
-    return new Refusal(issues.join(" "), status, code);
+    return new Refusal(issues.join(" "), status, code, error?.issues?.flatMap(issue => issue.params?.paymentIds ?? []));
   return new Refusal(
     message && !BARE.has(message) ? message : FIXED[status] ?? "The school system refused this.",
     status,
     code,
   );
 }
+
+/**
+ * The API found a payment like this one and asks about it, so it has done
+ * nothing with this one. The answer that it is another payment sends back
+ * `lookalikes`, so that it covers those and none that was recorded since.
+ */
+export const asksFirst = (error: unknown): error is Refusal => error instanceof Refusal && error.lookalikes.length > 0;
 
 /** What to tell a person about anything that was thrown. */
 export function said(error: unknown): string {

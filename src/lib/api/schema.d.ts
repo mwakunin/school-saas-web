@@ -7127,6 +7127,8 @@ export interface paths {
          * @description M-Pesa payments are not recorded here — they arrive through reconciliation, so that the raw Daraja confirmation stays the source of truth and a mis-allocation is always reversible.
          *
          *     Needs an `Idempotency-Key`: a double click and a second equal payment look the same, and only the caller knows which it is. Sent again with the same key, the payment is not recorded twice — the first answer comes back, marked `Idempotent-Replayed`.
+         *
+         *     Money that looks like a payment recorded already is answered with 422 on `notTheSameAs`, and a message that names the earlier one: the same reference, or the same amount for the same child on the same day when the two references do not tell them apart. The issue's `params.paymentIds` are the payments it looks like. Sent again with those as `notTheSameAs`, it is recorded.
          */
         post: {
             parameters: {
@@ -7150,6 +7152,8 @@ export interface paths {
                         reference?: string;
                         /** Format: date-time */
                         receivedAt?: string;
+                        /** @default [] */
+                        notTheSameAs?: string[];
                     };
                 };
             };
@@ -7228,7 +7232,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Validation error, no Idempotency-Key, or the student belongs to another school */
+                /** @description Validation error, no Idempotency-Key, the student belongs to another school, or it looks like a payment recorded already */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7833,7 +7837,7 @@ export interface paths {
         put?: never;
         /**
          * Re-run automatic matching over the queue
-         * @description Worth running after the register changes: a child admitted late, or an admission number corrected, turns yesterday's unmatched payments into today's matches without anyone re-keying them. Only allocates what is unambiguous, and leaves a payment somebody reversed for a person.
+         * @description Worth running after the register changes: a child admitted late, or an admission number corrected, turns yesterday's unmatched payments into today's matches without anyone re-keying them. Only allocates what is unambiguous, and leaves for a person a payment somebody reversed, or one that was already recorded by hand.
          *
          *     Sweeps a bounded batch and returns a cursor. Pass it back as `after` to continue — a queue deeper than one batch needs more than one call, and the cursor is what stops each call re-examining the same unmatchable rows at the front of it.
          */
@@ -8158,6 +8162,8 @@ export interface paths {
         /**
          * Match a payment to a child
          * @description Creates the ledger entry and marks the confirmation allocated, in one transaction. The raw confirmation is not altered — reversing the payment later returns it to the queue, which is what makes a wrong allocation recoverable.
+         *
+         *     When the receipt was already typed in by hand, the answer is 422 on `notTheSameAs`, as for `POST /payments`. If it is the same money, set this confirmation aside or reverse the other payment first.
          */
         post: {
             parameters: {
@@ -8174,6 +8180,8 @@ export interface paths {
                     "application/json": {
                         /** Format: uuid */
                         studentId: string;
+                        /** @default [] */
+                        notTheSameAs?: string[];
                     };
                 };
             };
@@ -8251,7 +8259,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Validation error, or the student belongs to another school */
+                /** @description Validation error, the student belongs to another school, or it looks like a payment recorded already */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -13177,6 +13185,105 @@ export interface paths {
                                 rejected?: number;
                                 unknown?: number;
                             };
+                        };
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description Wrong role at this school */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+                /** @description No school at this address */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            message: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every time the school texted its families
+         * @description One line for each send, with who sent it, how many texts it was, where they got to and what they cost. The texts themselves are on `GET /sms?batchId=`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    kind?: "results" | "fees" | "announcement";
+                    limit?: number;
+                    offset?: number | null;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sends, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            batches: {
+                                /** Format: uuid */
+                                batchId: string;
+                                /** @enum {string} */
+                                kind: "results" | "fees" | "announcement";
+                                /** Format: date-time */
+                                queuedAt: string;
+                                requestedByName: string | null;
+                                messages: number;
+                                costCents: number;
+                                byStatus: {
+                                    queued?: number;
+                                    sending?: number;
+                                    sent?: number;
+                                    delivered?: number;
+                                    failed?: number;
+                                    rejected?: number;
+                                    unknown?: number;
+                                };
+                                sample: string;
+                            }[];
+                            total: number;
                         };
                     };
                 };

@@ -139,6 +139,36 @@ it("does not say a blank account looks like none of ours", () => {
   expect(screen.getByText(/They typed no account number/)).toBeTruthy();
 });
 
+const TYPED_IN = "This looks like a payment recorded already: KES 4,800 with the reference SJ461CB76, for Faith Lemayian (2026/118) on 19 Dec 2026.";
+
+it("says why a payment with a right admission number is waiting", () => {
+  show(<Slip transaction={{ ...paid("2026/118", [faith]), statusReason: TYPED_IN }} onDone={vi.fn()} />);
+  expect(screen.getByText(TYPED_IN)).toBeTruthy();
+});
+
+it("asks before it matches money that was typed in by hand, and matches it as well when told to", async () => {
+  const seen = (body: unknown) => (body as { notTheSameAs?: string[] }).notTheSameAs?.join();
+  const calls = fakeApi({
+    "GET /mpesa/transactions": { status: 200, body: { transactions: [paid("2026/118", [faith])], total: 1, unmatchedCount: 1, unmatchedCents: 480_000 } },
+    "POST /mpesa/transactions/tx-1/allocate": ({ body }) => seen(body) === "pay-0,pay-1"
+      ? { status: 200, body: {} }
+      : { status: 422, body: { success: false, error: { name: "ZodError", issues: [{ code: "custom", path: ["notTheSameAs"], message: TYPED_IN, params: { paymentIds: seen(body) ? ["pay-0", "pay-1"] : ["pay-0"] } }] } } },
+  });
+  const onDone = vi.fn();
+  const { user } = show(<Slip transaction={{ ...paid("2026/118", [faith]), statusReason: TYPED_IN }} onDone={onDone} />);
+
+  await user.click(screen.getByRole("button", { name: "Match to Faith" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("If it is the same money, set this one aside.");
+  // Said once, though it was the reason it was waiting too.
+  expect(screen.getAllByText(TYPED_IN)).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Match it as well" }));
+
+  // Another like it was recorded in the meantime, so it asks again.
+  await waitFor(() => expect(calls.filter(call => call.to.startsWith("POST"))).toHaveLength(2));
+  await user.click(await screen.findByRole("button", { name: "Match it as well" }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith({ text: "KES\u00A04,800 is on Faith Lemayian's account.", pupilId: "faith" }));
+});
+
 it("sets a payment aside only with a reason", async () => {
   const calls = fakeApi({ "POST /mpesa/transactions/tx-1/reject": { status: 200, body: {} } });
   const onDone = vi.fn();

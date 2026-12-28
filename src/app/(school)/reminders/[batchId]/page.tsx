@@ -13,7 +13,7 @@ import { counted } from "@/lib/counted";
 import { atTime } from "@/lib/dates";
 import { kes } from "@/lib/money";
 import { phone } from "@/lib/phone";
-import { TEXT_STATUS } from "@/lib/reminders";
+import { cameOf, TEXT_STATUS } from "@/lib/reminders";
 
 /** What became of one batch of texts. It keeps itself up to date until they have all gone. */
 export default function Batch() {
@@ -24,7 +24,7 @@ export default function Batch() {
     initialPageParam: 0,
     getNextPageParam: ({ total }, pages) => pages.length * AT_ONCE < total ? pages.length * AT_ONCE : undefined,
     // Any of the pages: one asked for later can say all have gone while the rows above still say they are waiting.
-    refetchInterval: ({ state }) => state.data?.pages.some(page => onTheirWay(page.byStatus) > 0) ? 3_000 : false,
+    refetchInterval: ({ state }) => state.data?.pages.some(page => cameOf(page.byStatus, page.total).left > 0) ? 3_000 : false,
   });
 
   if (!batch.data) {
@@ -39,19 +39,13 @@ export default function Batch() {
   const messages = batch.data.pages.flatMap(page => page.messages);
   // Each page counts the whole batch, and the last was the last to be asked for.
   const { total, totalCostCents, byStatus } = batch.data.pages.at(-1)!;
-  const left = onTheirWay(byStatus);
-  const lost = (byStatus.failed ?? 0) + (byStatus.rejected ?? 0);
-  const unknown = byStatus.unknown ?? 0;
+  const { left, lost, unknown, went } = cameOf(byStatus, total);
 
   return (
     <>
       <Stale query={batch} />
       <div className="space-y-1">
-        <p>
-          {messages[0]?.kind === "results"
-            ? <TextLink href="/report-cards">Report cards</TextLink>
-            : <TextLink href="/reminders">Fee reminders</TextLink>}
-        </p>
+        <p><TextLink href="/reminders/sent">Past texts</TextLink></p>
         <PageTitle tab="Texts sent">
           {total === 0
             ? "No texts here"
@@ -59,7 +53,7 @@ export default function Batch() {
               ? `${counted(left, "text", "texts")} still to go`
               : lost === total
                 ? "None of these texts was sent"
-                : `${total - lost - unknown} of ${counted(total, "text", "texts")} sent${unknown > 0 ? `, and ${unknown} may have gone` : ""}`}
+                : `${went} of ${counted(total, "text", "texts")} sent${unknown > 0 ? `, and ${unknown} may have gone` : ""}`}
         </PageTitle>
         {total > 0 && <p>{`${messages[0] ? `${atTime(messages[0].queuedAt)}. ` : ""}Cost so far: ${kes(totalCostCents)}.`}</p>}
       </div>
@@ -108,7 +102,3 @@ export default function Batch() {
 const AT_ONCE = 200;
 
 const BAD = new Set(["failed", "rejected", "unknown"]);
-
-function onTheirWay(byStatus: Partial<Record<string, number>>): number {
-  return (byStatus.queued ?? 0) + (byStatus.sending ?? 0);
-}

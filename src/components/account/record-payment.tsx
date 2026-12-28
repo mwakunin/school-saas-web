@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import type { Account } from "@/lib/account";
-import { answer, NoAnswer } from "@/lib/api/answer";
+import { answer, asksFirst, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
 import { receivedOn, today } from "@/lib/dates";
@@ -46,15 +46,19 @@ export function RecordPayment({ student, onDone, onCancel }: {
       await client.invalidateQueries({ queryKey: MONEY });
       onDone(payment.id);
     },
+    notDone: asksFirst,
   });
 
   // Empty, unless this form was closed before anybody knew what became of it.
   const { sent } = record;
+  const question = asksFirst(record.error) ? record.error : null;
   const [method, setMethod] = useState<Method>(sent?.method ?? "cash");
   const [amount, setAmount] = useState(sent ? shillings(sent.amountCents) : "");
   const [reference, setReference] = useState(sent?.reference ?? "");
   const [date, setDate] = useState(() => today(sent?.receivedAt ? new Date(sent.receivedAt) : undefined));
   const [checked, setChecked] = useState(false);
+  /** Whether anything was typed since the last press, which its answer then says nothing about. */
+  const [changed, setChanged] = useState(false);
 
   useEffect(() => heading.current?.focus(), []);
 
@@ -69,6 +73,7 @@ export function RecordPayment({ student, onDone, onCancel }: {
       toFirstProblem(event.currentTarget);
       return;
     }
+    setChanged(false);
     record.press({
       studentId: student.id,
       method,
@@ -85,7 +90,7 @@ export function RecordPayment({ student, onDone, onCancel }: {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="max-w-xl space-y-4 border-2 border-primary p-5">
+    <form onSubmit={submit} onChange={() => setChanged(true)} noValidate className="max-w-xl space-y-4 border-2 border-primary p-5">
       <h2 ref={heading} tabIndex={-1}>{`Record a payment for ${student.name}`}</h2>
       <fieldset disabled={record.inDoubt || record.isPending} className="space-y-4">
         <legend className="sr-only">Payment</legend>
@@ -130,7 +135,15 @@ export function RecordPayment({ student, onDone, onCancel }: {
           {`There was no answer, so this ${kes(cents ?? 0)} may or may not be recorded. Send it again: it will not be recorded twice.`}
         </Alert>
       )}
-      {!(record.error instanceof NoAnswer) && <Problem error={record.error} />}
+      {question
+        ? !changed && (
+            <Alert variant="problem" role="alert" className="space-y-3">
+              <p>{question.message}</p>
+              <p>If this is another payment, record it as well.</p>
+              <Button variant="plain" onClick={() => record.pressWith({ notTheSameAs: [...question.lookalikes] })}>Record it as well</Button>
+            </Alert>
+          )
+        : !(record.error instanceof NoAnswer) && <Problem error={record.error} />}
 
       <div className="flex flex-wrap gap-3">
         <Button type="submit" busy={record.isPending && "Recording…"}>
