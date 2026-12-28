@@ -7128,7 +7128,7 @@ export interface paths {
          *
          *     Needs an `Idempotency-Key`: a double click and a second equal payment look the same, and only the caller knows which it is. Sent again with the same key, the payment is not recorded twice — the first answer comes back, marked `Idempotent-Replayed`.
          *
-         *     Money that looks like a payment recorded already is answered with 422 on `recordAnyway`, and a message that names the earlier one: the same reference, or the same amount for the same child on the same day when the two references do not tell them apart. Sent again with `recordAnyway: true`, it is recorded.
+         *     Money that looks like a payment recorded already is answered with 422 on `notTheSameAs`, and a message that names the earlier one: the same reference, or the same amount for the same child on the same day when the two references do not tell them apart. The issue's `params.paymentIds` are the payments it looks like. Sent again with those as `notTheSameAs`, it is recorded.
          */
         post: {
             parameters: {
@@ -7152,8 +7152,8 @@ export interface paths {
                         reference?: string;
                         /** Format: date-time */
                         receivedAt?: string;
-                        /** @default false */
-                        recordAnyway?: boolean;
+                        /** @default [] */
+                        notTheSameAs?: string[];
                     };
                 };
             };
@@ -7837,7 +7837,7 @@ export interface paths {
         put?: never;
         /**
          * Re-run automatic matching over the queue
-         * @description Worth running after the register changes: a child admitted late, or an admission number corrected, turns yesterday's unmatched payments into today's matches without anyone re-keying them. Only allocates what is unambiguous, and leaves a payment somebody reversed for a person.
+         * @description Worth running after the register changes: a child admitted late, or an admission number corrected, turns yesterday's unmatched payments into today's matches without anyone re-keying them. Only allocates what is unambiguous, and leaves for a person a payment somebody reversed, or one that was already recorded by hand.
          *
          *     Sweeps a bounded batch and returns a cursor. Pass it back as `after` to continue — a queue deeper than one batch needs more than one call, and the cursor is what stops each call re-examining the same unmatchable rows at the front of it.
          */
@@ -8162,6 +8162,8 @@ export interface paths {
         /**
          * Match a payment to a child
          * @description Creates the ledger entry and marks the confirmation allocated, in one transaction. The raw confirmation is not altered — reversing the payment later returns it to the queue, which is what makes a wrong allocation recoverable.
+         *
+         *     When the receipt was already typed in by hand, the answer is 422 on `notTheSameAs`, as for `POST /payments`. If it is the same money, set this confirmation aside or reverse the other payment first.
          */
         post: {
             parameters: {
@@ -8178,6 +8180,8 @@ export interface paths {
                     "application/json": {
                         /** Format: uuid */
                         studentId: string;
+                        /** @default [] */
+                        notTheSameAs?: string[];
                     };
                 };
             };
@@ -8255,7 +8259,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Validation error, or the student belongs to another school */
+                /** @description Validation error, the student belongs to another school, or it looks like a payment recorded already */
                 422: {
                     headers: {
                         [name: string]: unknown;

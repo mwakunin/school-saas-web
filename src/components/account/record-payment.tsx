@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import type { Account } from "@/lib/account";
-import { answer, NoAnswer, Refusal } from "@/lib/api/answer";
+import { answer, asksFirst, NoAnswer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
 import { receivedOn, today } from "@/lib/dates";
@@ -26,9 +26,6 @@ const REFERENCE: Record<Method, { label: string; hint: string }> = {
   bank: { label: "Bank reference", hint: "From the deposit slip or the statement." },
   cheque: { label: "Cheque number", hint: "And the bank, if you have room." },
 };
-
-/** The API found a payment like this one and asks about it, so it has not recorded this one. */
-const asksFirst = (error: unknown): error is Refusal => error instanceof Refusal && error.about.includes("recordAnyway");
 
 /**
  * Money over the counter. M-Pesa is not a choice here, because those payments
@@ -54,6 +51,7 @@ export function RecordPayment({ student, onDone, onCancel }: {
 
   // Empty, unless this form was closed before anybody knew what became of it.
   const { sent } = record;
+  const question = asksFirst(record.error) ? record.error : null;
   const [method, setMethod] = useState<Method>(sent?.method ?? "cash");
   const [amount, setAmount] = useState(sent ? shillings(sent.amountCents) : "");
   const [reference, setReference] = useState(sent?.reference ?? "");
@@ -137,12 +135,12 @@ export function RecordPayment({ student, onDone, onCancel }: {
           {`There was no answer, so this ${kes(cents ?? 0)} may or may not be recorded. Send it again: it will not be recorded twice.`}
         </Alert>
       )}
-      {asksFirst(record.error)
+      {question
         ? !changed && (
             <Alert variant="problem" role="alert" className="space-y-3">
-              <p>{record.error.message}</p>
+              <p>{question.message}</p>
               <p>If this is another payment, record it as well.</p>
-              <Button variant="plain" onClick={() => record.pressWith({ recordAnyway: true })}>Record it as well</Button>
+              <Button variant="plain" onClick={() => record.pressWith({ notTheSameAs: [...question.lookalikes] })}>Record it as well</Button>
             </Alert>
           )
         : !(record.error instanceof NoAnswer) && <Problem error={record.error} />}

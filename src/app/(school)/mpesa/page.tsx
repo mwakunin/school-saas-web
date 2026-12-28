@@ -88,7 +88,7 @@ function Transactions({ view }: { view: View }) {
       const were = `${counted(matched, "payment was", "payments were")} matched by admission number`;
       setNews(stopped
         ? { text: `${were}, and then it stopped. Press “Try matching again” for the rest.`, unexpected: true }
-        : { text: matched === 0 ? "None of them has a pupil's admission number, so they need you." : `${were}.` });
+        : { text: matched === 0 ? "None of them could be matched by itself, so they need you." : `${were}.` });
     },
     onSettled: () => client.invalidateQueries({ queryKey: MONEY }),
   });

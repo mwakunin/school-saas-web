@@ -190,8 +190,8 @@ it("can be corrected after a refusal", async () => {
 
 const LIKE_IT = "This looks like a payment recorded already: KES 12,000 with the reference SLIP-889, for Mark Noor (2019/006) on 4 Feb 2026.";
 /** As the API asks about a payment that is like another. */
-const asks = { status: 422, body: { success: false, error: { name: "ZodError", issues: [{ code: "custom", path: ["recordAnyway"], message: LIKE_IT }] } } };
-const anyway = (body: unknown) => (body as { recordAnyway?: boolean }).recordAnyway === true;
+const asks = { status: 422, body: { success: false, error: { name: "ZodError", issues: [{ code: "custom", path: ["notTheSameAs"], message: LIKE_IT, params: { paymentIds: ["pay-0"] } }] } } };
+const anyway = (body: unknown) => (body as { notTheSameAs?: string[] }).notTheSameAs?.join() === "pay-0";
 
 it("asks before it records one that is like another, and records it as well when told to", async () => {
   const calls = fakeApi({ "POST /payments": ({ body }) => anyway(body) ? recorded : asks });
@@ -205,7 +205,7 @@ it("asks before it records one that is like another, and records it as well when
 
   await user.click(screen.getByRole("button", { name: "Record it as well" }));
   await waitFor(() => expect(onDone).toHaveBeenCalledWith("pay-1"));
-  expect(calls[1]).toEqual({ ...calls[0], body: { ...calls[0]!.body as object, recordAnyway: true } });
+  expect(calls[1]).toEqual({ ...calls[0], body: { ...calls[0]!.body as object, notTheSameAs: ["pay-0"] } });
 });
 
 it("asks afresh once anything in it is changed", async () => {
