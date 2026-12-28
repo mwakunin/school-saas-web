@@ -10504,7 +10504,7 @@ export interface paths {
          *
          *     Re-submitting replaces what was there, because correcting a mistyped mark is the normal case. An absent pupil carries no mark and no level — an absence is not a zero, and storing it as one drags a mean down for a paper the child never sat.
          *
-         *     With `was` on an entry, a mark that somebody else has changed since refuses the whole grid, so that no one's work is replaced unseen.
+         *     With `was` on an entry, a mark or comment that somebody else has changed since refuses the whole grid, so that no one's work is replaced unseen.
          */
         put: {
             parameters: {
@@ -10535,6 +10535,7 @@ export interface paths {
                                 /** @enum {string|null} */
                                 level: "below_expectation" | "approaching" | "meeting" | "exceeding" | null;
                                 isAbsent: boolean;
+                                comment?: string | null;
                             };
                         }[];
                     };

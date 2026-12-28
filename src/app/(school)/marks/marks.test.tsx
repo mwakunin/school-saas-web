@@ -35,7 +35,7 @@ const strands = { "GET /learning-areas/maths": list({ ...maths, strands: [strand
 const KEPT = "draft:marks:me:cat";
 
 /** What a box said that had nothing in it. */
-const NOTHING = { rawScore: null, level: null, isAbsent: false };
+const NOTHING = { rawScore: null, level: null, isAbsent: false, comment: null };
 /** The assessments of a term, and those that were removed from it. */
 const listed = (all: object[], removed: object[] = []) => ({ query }: Call) => list(query.voided ? removed : all);
 
