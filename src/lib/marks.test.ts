@@ -30,8 +30,8 @@ it("sends only what differs, with what was there, and keeps the comment on it", 
   const typed = { "a:": "25", "b:": "ABS", "c:": "" };
   const boxes = unsaved(typed, savedBoxes(marked), 30);
   expect(toScores(boxes, marked)).toEqual([
-    { enrollmentId: "a", isAbsent: false, rawScore: 25, comment: "Neat", was: { rawScore: 24, level: null, isAbsent: false } },
-    { enrollmentId: "c", isAbsent: false, was: { rawScore: 9, level: null, isAbsent: false } },
+    { enrollmentId: "a", isAbsent: false, rawScore: 25, comment: "Neat", was: { rawScore: 24, level: null, isAbsent: false, comment: "Neat" } },
+    { enrollmentId: "c", isAbsent: false, was: { rawScore: 9, level: null, isAbsent: false, comment: null } },
   ]);
 });
 

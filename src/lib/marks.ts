@@ -166,6 +166,7 @@ export function toScores(boxes: [string, string][], { scores, maxScore }: Pick<M
         rawScore: was?.rawScore ? Number(was.rawScore) : null,
         level: was?.level ?? null,
         isAbsent: was?.isAbsent ?? false,
+        comment: was?.comment ?? null,
       },
     };
   });
