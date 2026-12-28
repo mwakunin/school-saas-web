@@ -63,6 +63,15 @@ function Loaded({ marked, shape }: { marked: Marked; shape: SchoolShape }) {
 
   const finished = Boolean(marked.publishedAt);
   const removed = Boolean(marked.voidedAt);
+
+  // What a form was opened for has happened, also when no answer came to say so.
+  const stage = removed ? "removed" : finished ? "finished" : "marking";
+  const [before, setBefore] = useState(stage);
+  if (stage !== before) {
+    setBefore(stage);
+    setOpen(null);
+  }
+
   const show = (what: typeof open) => {
     change.reset();
     setOpen(what);

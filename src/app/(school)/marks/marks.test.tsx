@@ -33,6 +33,9 @@ const strand = (id: string, code: string, children: unknown[] = []) => ({ id, co
 const strands = { "GET /learning-areas/maths": list({ ...maths, strands: [strand("n", "1", [strand("n1", "1.1"), strand("n2", "1.2")]), strand("g", "2", [strand("g1", "2.1")])] }) };
 /** Where this teacher's own typing is kept. */
 const KEPT = "draft:marks:me:cat";
+/** What this teacher typed another day, in boxes that were empty. */
+const typedBefore = (boxes: Record<string, string>) =>
+  localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(Object.entries(boxes).map(([box, text]) => [box, { text, was: "" }]))));
 
 /** What a box said that had nothing in it. */
 const NOTHING = { rawScore: null, level: null, isAbsent: false, comment: null };
@@ -216,7 +219,7 @@ it("says so when the browser does not keep what is typed", async () => {
 
 it("says how much was saved before it went wrong", async () => {
   // Enough for two calls, from other classes of the grade.
-  localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(Array.from({ length: 501 }, (_, at) => [`e-${at}:`, "20"]))));
+  typedBefore(Object.fromEntries(Array.from({ length: 501 }, (_, at) => [`e-${at}:`, "20"])));
   const answers = withMarks({ ...cat, streamId: null });
   let puts = 0;
   fakeApi({ ...base, ...answers, "PUT /assessments/cat/scores": call => ++puts === 1 ? answers["PUT /assessments/cat/scores"](call) : { status: 409, body: { message: "Marking is finished." } } });
@@ -285,14 +288,14 @@ it("goes to a box that needs putting right in a strand that is not on the page",
 });
 
 it("says when the box that needs putting right is another class's", async () => {
-  localStorage.setItem(KEPT, JSON.stringify({ "e-elsewhere:": "31", "e-amina:": "12" }));
+  typedBefore({ "e-elsewhere:": "31", "e-amina:": "12" });
   fakeApi({ ...base, ...withMarks({ ...cat, streamId: null }) });
   show(<OneAssessment />);
   expect(await screen.findByText("1 box needs putting right first, in another class.")).toBeTruthy();
 });
 
 it("lets go of marks typed before it was set up for levels", async () => {
-  localStorage.setItem(KEPT, JSON.stringify({ "e-amina:": "3", "e-brian:n1": "2" }));
+  typedBefore({ "e-amina:": "3", "e-brian:n1": "2" });
   const calls = fakeApi({ ...base, ...withMarks({ ...cat, maxScore: null }), ...strands });
   const { user } = show(<OneAssessment />);
   await user.click(await screen.findByRole("button", { name: "Save 1 change" }));
@@ -449,6 +452,23 @@ it("removes one that was set up by mistake, and puts it back with its marks", as
   await user.click(screen.getByRole("button", { name: "Put it back" }));
   expect((await box("Amina Hassan")).value).toBe("20");
   expect(screen.queryByRole("button", { name: "Put it back" })).toBeNull();
+});
+
+it("closes the form once it is removed, although no answer came to say so", async () => {
+  const marks = withMarks(cat);
+  fakeApi({ ...base, ...marks, "POST /assessments/cat/void": () => {
+    marks["POST /assessments/cat/void"]();
+    return "nothing";
+  } });
+  const { user } = show(<OneAssessment />);
+  await user.click(await screen.findByRole("button", { name: "Remove it" }));
+  await user.click(within(screen.getByRole("form", { name: "Remove it" })).getByRole("button", { name: "Remove it" }));
+
+  expect(await screen.findByText("Removed")).toBeTruthy();
+  expect(screen.queryByRole("form", { name: "Remove it" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Put it back" }));
+  await box("Amina Hassan");
+  expect(screen.queryByRole("form", { name: "Remove it" })).toBeNull();
 });
 
 it("does not offer to remove one that is finished, and lists the removed ones apart", async () => {
