@@ -13,12 +13,14 @@ import { Button } from "@/components/ui/button";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import { toFirstProblem } from "@/lib/first-problem";
+import { useIsOffice } from "@/lib/me";
 import { useOneAct } from "@/lib/one-act";
 import { cardWords, problemWith, type ResultsNotice, SKIPPED_CARDS, type TextsResult } from "@/lib/reminders";
 import { classesIn, type SchoolShape, type Term } from "@/lib/school";
 
 export default function TextCards() {
   const { shape, terms, term, choose } = useTerm();
+  const office = useIsOffice();
   return (
     <>
       <div className="space-y-1">
@@ -27,7 +29,7 @@ export default function TextCards() {
         <p className="max-w-prose text-muted-foreground">
           One text for each pupil whose report card their parents can see, to the parent who is their main contact. You see it before anything is sent.
         </p>
-        <p><TextLink href="/reminders/sent">Past texts</TextLink></p>
+        {office && <p><TextLink href="/reminders/sent">Past texts</TextLink></p>}
       </div>
       {!shape.data
         ? <Waiting query={shape} />

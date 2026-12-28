@@ -40,38 +40,42 @@ export default function PastTexts() {
           ? <p>The school has not sent any texts yet.</p>
           : (
               <>
-                <Table caption="Texts sent, newest first">
-                  <TableHead>
-                    <Th>Sent</Th>
-                    <Th from="md">One of them</Th>
-                    <Th>What became of them</Th>
-                    <Th figure from="sm">Cost</Th>
-                  </TableHead>
-                  <tbody>
-                    {past.data.batches.map(({ batchId, kind, queuedAt, requestedByName, messages, byStatus, costCents, sample }) => {
-                      const { left, lost, unknown, went } = cameOf(byStatus, messages);
-                      return (
-                        <Tr key={batchId}>
-                          <RowName>
-                            <TextLink href={`/reminders/${batchId}`}>{atTime(queuedAt)}</TextLink>
-                            <span className="block">{ABOUT[kind]}</span>
-                            {requestedByName && <span className="block text-base text-muted-foreground">{`by ${requestedByName}`}</span>}
-                          </RowName>
-                          <Td from="md" className="max-w-xs break-words">{sample}</Td>
-                          <Td>
-                            {went > 0 && `${went} of ${counted(messages, "text", "texts")} sent`}
-                            {left > 0 && <span className="block">{`${left} still to go`}</span>}
-                            {lost > 0 && <span className="block font-semibold text-owed">{lost === messages ? "None was sent" : `${lost} not delivered`}</span>}
-                            {unknown > 0 && <span className="block font-semibold text-owed">{`${unknown} may have gone`}</span>}
-                            <span className="block text-base text-muted-foreground sm:hidden">{kes(costCents)}</span>
-                          </Td>
-                          <Td figure from="sm">{kes(costCents)}</Td>
-                        </Tr>
-                      );
-                    })}
-                  </tbody>
-                </Table>
-                <Pages of={past.data.total} each={EACH} offset={offset} onGo={next => setFrom(next ? String(next) : "")} />
+                {past.isPlaceholderData
+                  ? <Waiting query={past} />
+                  : (
+                    <Table caption="Texts sent, newest first">
+                      <TableHead>
+                        <Th>Sent</Th>
+                        <Th from="md">One of them</Th>
+                        <Th>What became of them</Th>
+                        <Th figure from="sm">Cost</Th>
+                      </TableHead>
+                      <tbody>
+                        {past.data.batches.map(({ batchId, kind, queuedAt, requestedByName, messages, byStatus, costCents, sample }) => {
+                          const { left, lost, unknown, went } = cameOf(byStatus, messages);
+                          return (
+                            <Tr key={batchId}>
+                              <RowName>
+                                <TextLink href={`/reminders/${batchId}`}>{atTime(queuedAt)}</TextLink>
+                                <span className="block">{ABOUT[kind]}</span>
+                                {requestedByName && <span className="block text-base text-muted-foreground">{`by ${requestedByName}`}</span>}
+                              </RowName>
+                              <Td from="md" className="max-w-xs break-words">{sample}</Td>
+                              <Td>
+                                {went > 0 && `${went} of ${counted(messages, "text", "texts")} sent`}
+                                {left > 0 && <span className="block">{`${left} still to go`}</span>}
+                                {lost > 0 && <span className="block font-semibold text-owed">{lost === messages ? "None was sent" : `${lost} not delivered`}</span>}
+                                {unknown > 0 && <span className="block font-semibold text-owed">{`${unknown} may have gone`}</span>}
+                                <span className="block text-base text-muted-foreground sm:hidden">{kes(costCents)}</span>
+                              </Td>
+                              <Td figure from="sm">{kes(costCents)}</Td>
+                            </Tr>
+                          );
+                        })}
+                      </tbody>
+                    </Table>
+                    )}
+                <Pages of={past.data.total} each={EACH} offset={offset} loading={past.isPlaceholderData} onGo={next => setFrom(next ? String(next) : "")} />
               </>
             )}
     </>

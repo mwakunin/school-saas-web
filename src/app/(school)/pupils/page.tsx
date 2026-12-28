@@ -92,27 +92,29 @@ function Found({ q }: { q: string }) {
           ? <p role="status">{q ? `No pupil matches “${q}”. Try one name on its own, or only the last digits of the admission number.` : "No pupils to show."}</p>
           : (
               <>
-                <p role="status">{counted(total, "pupil", "pupils")}</p>
-                <Table caption={title}>
-                  <TableHead>
-                    <Th>Pupil</Th>
-                    <Th>Admission number</Th>
-                    <Th from="sm">Class</Th>
-                  </TableHead>
-                  <tbody>
-                    {found.data.students.map(student => (
-                      <Tr key={student.id}>
-                        <RowName>
-                          <TextLink href={office ? `/pupils/${student.id}` : `/pupils/${student.id}/record`}>{fullName(student)}</TextLink>
-                          <span className="block text-base text-muted-foreground sm:hidden">{classOf(student)}</span>
-                        </RowName>
-                        <Td>{student.admissionNumber}</Td>
-                        <Td from="sm">{classOf(student)}</Td>
-                      </Tr>
-                    ))}
-                  </tbody>
-                </Table>
-                <Pages of={total} each={PAGE} offset={offset} onGo={next => setFrom(next ? String(next) : "")} />
+                <p role="status">{found.isPlaceholderData ? "Loading…" : counted(total, "pupil", "pupils")}</p>
+                {!found.isPlaceholderData && (
+                    <Table caption={title}>
+                      <TableHead>
+                        <Th>Pupil</Th>
+                        <Th>Admission number</Th>
+                        <Th from="sm">Class</Th>
+                      </TableHead>
+                      <tbody>
+                        {found.data.students.map(student => (
+                          <Tr key={student.id}>
+                            <RowName>
+                              <TextLink href={office ? `/pupils/${student.id}` : `/pupils/${student.id}/record`}>{fullName(student)}</TextLink>
+                              <span className="block text-base text-muted-foreground sm:hidden">{classOf(student)}</span>
+                            </RowName>
+                            <Td>{student.admissionNumber}</Td>
+                            <Td from="sm">{classOf(student)}</Td>
+                          </Tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                )}
+                <Pages of={total} each={PAGE} offset={offset} loading={found.isPlaceholderData} onGo={next => setFrom(next ? String(next) : "")} />
               </>
             )}
     </>

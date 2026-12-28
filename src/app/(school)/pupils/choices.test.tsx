@@ -49,6 +49,30 @@ it("says when the classes could not be loaded, and tries again", async () => {
   expect(screen.queryByText(/^The classes could not be loaded/)).toBeNull();
 });
 
+it("does not show one class as another while that one loads", async () => {
+  const other = Promise.withResolvers<void>();
+  window.history.replaceState(null, "", "/pupils?class=4b");
+  fakeApi({
+    ...signedIn("bursar"),
+    ...schoolAnswers(),
+    "GET /students": async ({ query }) => {
+      if (query.streamId === "4b")
+        return some(60, listed("amina", "Amina"));
+      await other.promise;
+      return some(1, listed("brian", "Brian"));
+    },
+  });
+  const { user } = show(<Register />);
+  expect(await screen.findByText("60 pupils")).toBeTruthy();
+  await user.selectOptions(await screen.findByLabelText("Class"), "Grade 5 Blue");
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Amina Hassan" })).toBeNull();
+  expect(screen.queryByText(/60/)).toBeNull();
+  other.resolve();
+  expect(await screen.findByRole("link", { name: "Brian Hassan" })).toBeTruthy();
+  expect(screen.getByText("1 pupil")).toBeTruthy();
+});
+
 it("does not say a class is empty while it is still looking", async () => {
   let answer!: () => void;
   window.history.replaceState(null, "", "/pupils?class=4b");

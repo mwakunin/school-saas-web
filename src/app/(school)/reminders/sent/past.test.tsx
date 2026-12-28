@@ -42,10 +42,23 @@ it("says so when there are none", async () => {
   expect(await screen.findByText("The school has not sent any texts yet.")).toBeTruthy();
 });
 
-it("goes to older ones", async () => {
-  const calls = fakeApi({ "GET /sms/batches": ({ query }) => ({ status: 200, body: { total: 51, batches: [batch(query.offset === "50" ? "old" : "new", {})] } }) });
+it("goes to older ones, and does not pass the newer off as them while they load", async () => {
+  const older = Promise.withResolvers<void>();
+  const calls = fakeApi({ "GET /sms/batches": async ({ query }) => {
+    if (query.offset === "50")
+      await older.promise;
+    return { status: 200, body: { total: 51, batches: [batch(query.offset === "50" ? "old" : "new", {})] } };
+  } });
   const { user } = show(<PastTexts />);
-  await user.click(await screen.findByRole("button", { name: "Next" }));
+  expect(await screen.findByText("1 to 50 of 51")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText(/ of 51$/)).toBeNull();
+
+  older.resolve();
   await waitFor(() => expect(screen.getByRole("rowheader").querySelector("a")!.getAttribute("href")).toBe("/reminders/old"));
+  expect(screen.getByText("51 to 51 of 51")).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
   expect(calls.at(-1)!.query).toMatchObject({ limit: "50", offset: "50" });
 });

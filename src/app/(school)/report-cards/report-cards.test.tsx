@@ -556,6 +556,21 @@ it("texts the parents once, after showing what they would get", async () => {
   expect(sent[2]).toEqual(sent[1]);
 });
 
+it("points to past texts only for somebody who may open them", async () => {
+  window.history.replaceState(null, "", "/report-cards/text");
+  fakeApi(base);
+  const head = show(<TextCards />);
+  expect((await screen.findByRole("link", { name: "Past texts" })).getAttribute("href")).toBe("/reminders/sent");
+  head.unmount();
+
+  const calls = fakeApi({ ...base, ...signedIn("teacher") });
+  show(<TextCards />);
+  await screen.findByLabelText("Whose parents");
+  await waitFor(() => expect(calls.some(call => call.to === "GET /me")).toBe(true));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(screen.queryByRole("link", { name: "Past texts" })).toBeNull();
+});
+
 it("does not pull somebody back from another page when the texts have gone", async () => {
   window.history.replaceState(null, "", "/report-cards/text?class=4b");
   const looked = { dryRun: true, batchId: null, recipients: 1, queued: 0, estimatedSegments: 1, estimatedCostCents: 80, sample: [], skipped: [] };
